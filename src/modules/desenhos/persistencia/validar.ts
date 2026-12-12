@@ -16,9 +16,11 @@ function ponto(x: unknown): Ponto | null {
 
 function grupo(x: unknown): GrupoPeca | undefined {
   const o = obj(x)
-  return o && typeof o.id === 'string' && typeof o.nome === 'string'
-    ? { id: o.id.slice(0, 100), nome: o.nome.slice(0, 200) }
-    : undefined
+  if (!o || typeof o.id !== 'string' || typeof o.nome !== 'string') return undefined
+  const criterio = Array.isArray(o.criterio)
+    ? o.criterio.filter((c): c is string => typeof c === 'string' && c.trim() !== '').map((c) => c.slice(0, 80)).slice(0, 12)
+    : []
+  return { id: o.id.slice(0, 100), nome: o.nome.slice(0, 200), ...(criterio.length ? { criterio } : {}) }
 }
 
 function entidade(x: unknown): Entidade | null {
@@ -26,7 +28,11 @@ function entidade(x: unknown): Entidade | null {
   if (!o) return null
   const id = typeof o.id === 'string' && o.id ? o.id.slice(0, 100) : crypto.randomUUID()
   const peca = grupo(o.peca)
-  const base = peca ? { id, peca } : { id }
+  // A zona só vale para retângulo e polígono fechado
+  const podeZona = o.tipo === 'retangulo' || (o.tipo === 'polilinha' && o.fechada === true)
+  const base: { id: string; peca?: GrupoPeca; zona?: 'molhada' } = { id }
+  if (peca) base.peca = peca
+  if (podeZona && o.zona === 'molhada') base.zona = 'molhada'
 
   switch (o.tipo) {
     case 'linha': {

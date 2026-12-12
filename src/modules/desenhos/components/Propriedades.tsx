@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useDesenhoStore } from '../store'
+import { CRITERIOS_MARMORISTA } from '../pecas/catalogo'
 import { angulo, areaComSinal, distancia, fmt, perimetro } from '../engine/geometry'
 import { comprimentoArco, varredura } from '../engine/arco'
 import { valorCota } from '../engine/cotas'
@@ -208,6 +209,8 @@ export function Propriedades() {
   const apagar = useDesenhoStore((s) => s.apagarSelecao)
   const cotar = useDesenhoStore((s) => s.cotarSelecao)
   const selecionarPeca = useDesenhoStore((s) => s.selecionarPeca)
+  const definirCriterio = useDesenhoStore((s) => s.definirCriterio)
+  const alternarZona = useDesenhoStore((s) => s.alternarZonaMolhada)
 
   const [dx, setDx] = useState('0')
   const [dy, setDy] = useState('0')
@@ -236,7 +239,28 @@ export function Propriedades() {
           <button className={botao} onClick={() => selecionarPeca(unica.peca!.id)}>
             Selecionar peça inteira
           </button>
+          <span className="mt-1 text-[11px] font-semibold text-slate-500">A critério do marmorista</span>
+          {CRITERIOS_MARMORISTA.map((c) => {
+            const lista = unica.peca!.criterio ?? []
+            return (
+              <label key={c} className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={lista.includes(c)}
+                  onChange={(ev) => definirCriterio(unica.peca!.id, ev.target.checked ? [...lista, c] : lista.filter((x) => x !== c))}
+                />
+                {c}
+              </label>
+            )
+          })}
         </div>
+      )}
+
+      {(unica?.tipo === 'retangulo' || (unica?.tipo === 'polilinha' && unica.fechada)) && (
+        <label className="flex items-center gap-2 rounded bg-blue-50 p-2 text-xs text-blue-800">
+          <input type="checkbox" checked={!!unica.zona} onChange={() => alternarZona(unica.id)} />
+          Área molhada
+        </label>
       )}
 
       {unica?.tipo === 'linha' && <CamposLinha e={unica} salvar={salvar} />}

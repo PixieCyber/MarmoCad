@@ -88,7 +88,11 @@ type Estado = {
   novoProjeto: () => void
   atualizarDados: (dados: Partial<DadosProjeto>) => void
   abrirModal: (m: Modal) => void
-  inserirPeca: (nome: string, itens: ItemGerado[], cotar: boolean) => void
+  inserirPeca: (nome: string, itens: ItemGerado[], cotar: boolean, criterio?: string[]) => void
+  /** Define os itens "a critério do marmorista" de uma peça (todos os objetos do grupo). */
+  definirCriterio: (grupoId: string, criterio: string[]) => void
+  /** Marca ou desmarca um retângulo/polígono fechado como área molhada. */
+  alternarZonaMolhada: (id: string) => void
   selecionarPeca: (grupoId: string) => void
 
   pressionarSelecao: (soma: boolean) => void
@@ -389,7 +393,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     abrirModal: (modal) => set({ modal }),
 
     /** Insere uma peça do catálogo no centro da área visível e a deixa selecionada. */
-    inserirPeca: (nome, todos, cotar) => {
+    inserirPeca: (nome, todos, cotar, criterio = []) => {
       const s = get()
       // Sem "inserir com cotas", as cotas que a própria peça traz (corte, por exemplo) também ficam de fora
       const itens = cotar ? todos : todos.filter((i) => i.e.tipo !== 'cota')
@@ -401,7 +405,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
         let g = grupos.get(chave)
         if (!g) {
           const parte = nomeSub ?? sub
-          g = { id: crypto.randomUUID(), nome: parte ? `${nome} - ${parte}` : nome }
+          g = { id: crypto.randomUUID(), nome: parte ? `${nome} - ${parte}` : nome, ...(criterio.length ? { criterio } : {}) }
           grupos.set(chave, g)
         }
         return g
@@ -454,6 +458,28 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
         selecao: [...novas, ...cotas].map((e) => e.id),
       })
     },
+
+    alternarZonaMolhada: (id) =>
+      mutar((l) =>
+        l.map((e) => {
+          if (e.id !== id) return e
+          if (e.tipo !== 'retangulo' && !(e.tipo === 'polilinha' && e.fechada)) return e
+          if (e.zona) {
+            const { zona: _z, ...resto } = e
+            return resto as Entidade
+          }
+          return { ...e, zona: 'molhada' }
+        }),
+      ),
+
+    definirCriterio: (grupoId, criterio) =>
+      mutar((l) =>
+        l.map((e) => {
+          if (e.peca?.id !== grupoId) return e
+          const { criterio: _antigo, ...resto } = e.peca
+          return { ...e, peca: criterio.length ? { ...resto, criterio } : resto }
+        }),
+      ),
 
     selecionarPeca: (grupoId) =>
       set((s) => ({

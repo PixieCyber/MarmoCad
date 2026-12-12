@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useDesenhoStore } from '../store'
-import { CATALOGO, GRUPOS_CATALOGO, lerValores, type PecaCatalogo } from '../pecas/catalogo'
+import { CATALOGO, CRITERIOS_MARMORISTA, GRUPOS_CATALOGO, lerValores, type PecaCatalogo } from '../pecas/catalogo'
 import { limitesDe } from '../engine/selecao'
 import { fmt } from '../engine/geometry'
 import { Forma } from './Entidades'
@@ -48,6 +48,7 @@ export function PainelPecas() {
 
   const [pecaId, setPecaId] = useState(CATALOGO[0].id)
   const [cotar, setCotar] = useState(true)
+  const [criterio, setCriterio] = useState<string[]>([])
   // Textos digitados, guardados por peça (ao voltar numa peça, as medidas continuam)
   const [textos, setTextos] = useState<Record<string, Record<string, string>>>({})
 
@@ -102,7 +103,7 @@ export function PainelPecas() {
       <Miniatura peca={peca} textos={textosCompletos} />
 
       <div className="flex flex-col gap-2">
-        {peca.campos.map((c) => (
+        {peca.campos.filter((c) => !c.visivel || c.visivel(lerValores(peca, textosCompletos))).map((c) => (
           <label key={c.id} className="flex flex-col gap-0.5 text-xs" title={c.dica}>
             <span className="flex items-center justify-between gap-2">
               <span className="text-slate-600">{c.rotulo}</span>
@@ -133,6 +134,20 @@ export function PainelPecas() {
         ))}
       </div>
 
+      <fieldset className="flex flex-col gap-1 rounded border border-slate-200 p-2">
+        <legend className="px-1 text-[11px] font-semibold text-slate-500">A critério do marmorista</legend>
+        {CRITERIOS_MARMORISTA.map((c) => (
+          <label key={c} className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={criterio.includes(c)}
+              onChange={(e) => setCriterio((l) => (e.target.checked ? [...l, c] : l.filter((x) => x !== c)))}
+            />
+            {c}
+          </label>
+        ))}
+      </fieldset>
+
       <label className="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={cotar} onChange={(e) => setCotar(e.target.checked)} />
         Inserir com cotas
@@ -140,7 +155,7 @@ export function PainelPecas() {
 
       <div className="sticky bottom-0 -mx-3 -mb-3 mt-auto border-t border-slate-200 bg-white p-3">
         <button
-          onClick={() => inserir(peca.nome, peca.gerar(lerValores(peca, textosCompletos)), cotar)}
+          onClick={() => inserir(peca.nome, peca.gerar(lerValores(peca, textosCompletos)), cotar, criterio)}
           className="w-full rounded bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700"
         >
           Inserir no desenho
