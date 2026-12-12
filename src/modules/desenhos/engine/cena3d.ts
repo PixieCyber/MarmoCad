@@ -81,6 +81,39 @@ function etiqueta(T: Three, texto: string, tamanho: number, cor = '#0f172a'): TH
   return sp
 }
 
+type P = { x: number; y: number }
+
+/** Contorno deslocado para dentro: `dist[i]` é o deslocamento da aresta i (de pts[i] a pts[i+1]); cada canto fica no encontro das arestas deslocadas. */
+export function anelDeslocado(pts: P[], dist: number[]): P[] {
+  const n = pts.length
+  let area = 0
+  pts.forEach((a, i) => {
+    const b = pts[(i + 1) % n]
+    area += a.x * b.y - b.x * a.y
+  })
+  const ccw = area > 0
+  const nor = pts.map((a, i) => {
+    const b = pts[(i + 1) % n]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const L = Math.hypot(dx, dy) || 1
+    return ccw ? { x: -dy / L, y: dx / L } : { x: dy / L, y: -dx / L }
+  })
+  return pts.map((p, i) => {
+    const e1 = (i + n - 1) % n
+    const n1 = nor[e1]
+    const n2 = nor[i]
+    const d1 = dist[e1]
+    const d2 = dist[i]
+    const c = n1.x * n2.x + n1.y * n2.y
+    const den = 1 - c * c
+    if (den < 1e-6) return { x: p.x + n2.x * d2, y: p.y + n2.y * d2 }
+    const a = (d1 - d2 * c) / den
+    const b = (d2 - d1 * c) / den
+    return { x: p.x + n1.x * a + n2.x * b, y: p.y + n1.y * a + n2.y * b }
+  })
+}
+
 /** Monta a cena 3D: plano da planta no chão (X, Z) e a altura em Y. Planta (x, y) vira (x, -y). */
 export function criarCena(T: Three, m: Modelo3D): Cena {
   const cena = new T.Scene()
@@ -133,8 +166,44 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
   let minY = Infinity
   let maxY = -Infinity
   let topoZ = 0
-  let baixoZ = 0
   let profMax = 0
+
+  const rotulos: { txt: string; x: number; y: number; z: number }[] = []
+  const centroDe = (pts: { x: number; y: number }[]) => ({
+    x: pts.reduce((t, q) => t + q.x, 0) / pts.length,
+    y: pts.reduce((t, q) => t + q.y, 0) / pts.length,
+  })
+  const material = (extra: THREE.MeshStandardMaterialParameters) => new T.MeshStandardMaterial(extra)
+  const matPorcelana = material({ color: 0xfafafa, roughness: 0.12, metalness: 0.05, side: T.DoubleSide })
+  const matPedraDupla = matPedra.clone()
+  matPedraDupla.side = T.DoubleSide
+  const matEsculpida = matPedra.clone()
+  matEsculpida.side = T.DoubleSide
+
+  /** Faixa entre anéis de mesmo número de pontos (cada anel em uma altura). */
+  const loft = (aneis: { pts: { x: number; y: number }[]; z: number }[], mat: THREE.Material) => {
+    const n = aneis[0].pts.length
+    const pos: number[] = []
+    for (const a of aneis) for (const q of a.pts) pos.push(q.x, q.y, a.z)
+    const idx: number[] = []
+    for (let k = 0; k < aneis.length - 1; k++)
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n
+        const a0 = k * n + i
+        const a1 = k * n + j
+        const b0 = (k + 1) * n + i
+        const b1 = (k + 1) * n + j
+        idx.push(a0, a1, b1, a0, b1, b0)
+      }
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    g.setIndex(idx)
+    g.computeVertexNormals()
+    const malha = new T.Mesh(g, mat)
+    malha.castShadow = true
+    malha.receiveShadow = true
+    grupo.add(malha)
+  }
 
   for (const p of m.placas) {
     for (const q of p.contorno) {
@@ -143,32 +212,102 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
       minY = Math.min(minY, q.y)
       maxY = Math.max(maxY, q.y)
     }
-    topoZ = Math.max(topoZ, p.espessura)
-    // Acabamento da borda: bolea ou chanfra o tampo (o contorno externo fica no lugar)
-    const raioBorda = Math.min(p.espessura / 3, 8)
-    const bev = p.borda > 0 && p.espessura > 6
-    const tampo = new T.ExtrudeGeometry(forma(p.contorno, p.furos), {
-      depth: bev ? p.espessura - 2 * raioBorda : p.espessura,
-      bevelEnabled: bev,
-      bevelThickness: raioBorda,
-      bevelSize: raioBorda,
-      bevelOffset: -raioBorda,
-      bevelSegments: p.borda === 1 ? 5 : 1,
-      curveSegments: 40,
-    })
-    if (bev) tampo.translate(0, 0, raioBorda)
-    solido(tampo, matPedra, p.borda === 0)
+    const T0 = p.espessura
+    topoZ = Math.max(topoZ, T0)
+    const cx0 = Math.min(...p.contorno.map((q) => q.x))
+    const cx1 = Math.max(...p.contorno.map((q) => q.x))
+    const cy0 = Math.min(...p.contorno.map((q) => q.y))
+    const cy1 = Math.max(...p.contorno.map((q) => q.y))
 
-    // Bacia da cuba: paredes e fundo, vistos por dentro
+    // Acabamento: só o contorno externo, nos lados escolhidos (a borda do furo da cuba fica reta)
+    const r = p.borda > 0 && T0 > 6 ? Math.min(T0 / 3, 8) : 0
+    const dist = p.contorno.map((a, i) => {
+      if (!r) return 0
+      const b = p.contorno[(i + 1) % p.contorno.length]
+      if (p.bordaLados.length >= 4) return r
+      const horiz = Math.abs(a.y - b.y) < 0.5
+      const vert = Math.abs(a.x - b.x) < 0.5
+      const sel =
+        (horiz && Math.abs(a.y - cy0) < 0.5 && p.bordaLados.includes('f')) ||
+        (horiz && Math.abs(a.y - cy1) < 0.5 && p.bordaLados.includes('t')) ||
+        (vert && Math.abs(a.x - cx0) < 0.5 && p.bordaLados.includes('e')) ||
+        (vert && Math.abs(a.x - cx1) < 0.5 && p.bordaLados.includes('d'))
+      return sel ? r : 0
+    })
+    const temBorda = dist.some((d) => d > 0)
+    const rr = temBorda ? r : 0
+
+    // Bacia esculpida: a boca vira furo nas camadas de cima e as paredes inclinadas descem até o fundo
+    const esc = p.bacia?.tipo === 'esculpida' ? p.bacia : null
+    const pb = esc ? Math.min(esc.prof, T0 - 3) : 0
+    const hAlto = Math.max(pb, rr)
+
+    const camada = (cont: { x: number; y: number }[], holes: { x: number; y: number }[][], z0: number, depth: number, linhas: boolean) => {
+      if (depth <= 0.01) return
+      const g = new T.ExtrudeGeometry(forma(cont, holes), { depth, bevelEnabled: false, curveSegments: 40 })
+      g.translate(0, 0, z0)
+      solido(g, matPedra, linhas)
+    }
+    const comBoca = esc ? [...p.furos, p.bacia!.boca] : p.furos
+    const unico = hAlto === 0
+    camada(p.contorno, p.furos, 0, T0 - hAlto, unico)
+    if (pb > rr) camada(p.contorno, comBoca, T0 - pb, pb - rr, false)
+    if (rr > 0) {
+      const topo = anelDeslocado(p.contorno, dist)
+      camada(topo, comBoca, T0 - rr, rr, true)
+      const n = p.borda === 1 ? 6 : 1
+      loft(
+        Array.from({ length: n + 1 }, (_, k) => {
+          const th = (k / n) * (Math.PI / 2)
+          return { pts: anelDeslocado(p.contorno, dist.map((d) => d * (1 - Math.cos(th)))), z: T0 - rr + rr * Math.sin(th) }
+        }),
+        matPedraDupla,
+      )
+    }
+    if (esc) {
+      const fundo = esc.fundo ?? esc.boca
+      loft([{ pts: esc.boca, z: T0 }, { pts: fundo, z: T0 - pb }], matEsculpida)
+      const piso = new T.ShapeGeometry(forma(fundo, []))
+      piso.translate(0, 0, T0 - pb)
+      const mp = new T.Mesh(piso, matEsculpida)
+      mp.receiveShadow = true
+      grupo.add(mp)
+      const c = centroDe(esc.boca)
+      rotulos.push({ txt: `cuba ${Math.round(pb)}`, x: c.x, y: c.y, z: T0 - pb + 40 })
+      profMax = Math.max(profMax, pb)
+    }
+
+    // Cuba de apoio: vasilha de porcelana sobre a pedra
+    if (p.bacia?.tipo === 'apoio') {
+      const alt = p.bacia.prof
+      const parede = 12
+      const interno = anelDeslocado(p.bacia.boca, p.bacia.boca.map(() => parede))
+      const paredes = new T.ExtrudeGeometry(forma(p.bacia.boca, [interno]), { depth: alt, bevelEnabled: false, curveSegments: 40 })
+      paredes.translate(0, 0, T0)
+      const fundoV = new T.ExtrudeGeometry(forma(p.bacia.boca, []), { depth: 14, bevelEnabled: false, curveSegments: 40 })
+      fundoV.translate(0, 0, T0)
+      for (const g of [paredes, fundoV]) {
+        const mv = new T.Mesh(g, matPorcelana)
+        mv.castShadow = true
+        mv.receiveShadow = true
+        grupo.add(mv, new T.LineSegments(new T.EdgesGeometry(g, 40), contornoLinha))
+      }
+      const c = centroDe(p.bacia.boca)
+      rotulos.push({ txt: `cuba ${Math.round(alt)}`, x: c.x, y: c.y, z: T0 + alt + 30 })
+      topoZ = Math.max(topoZ, T0 + alt)
+    }
+
+    // Bacia da cuba recortada (embutir, sobrepor...): paredes e fundo, vistos por dentro
     for (const cuba of p.cubas) {
       const g = new T.ExtrudeGeometry(forma(cuba.contorno, []), { depth: cuba.prof, bevelEnabled: false, curveSegments: 40 })
-      g.translate(0, 0, p.espessura - cuba.prof)
+      g.translate(0, 0, T0 - cuba.prof)
       const malha = new T.Mesh(g, matBacia)
       malha.receiveShadow = true
       grupo.add(malha)
       grupo.add(new T.LineSegments(new T.EdgesGeometry(g, 40), contornoLinha))
-      baixoZ = Math.min(baixoZ, p.espessura - cuba.prof)
       profMax = Math.max(profMax, cuba.prof)
+      const c = centroDe(cuba.contorno)
+      rotulos.push({ txt: `cuba ${Math.round(cuba.prof)}`, x: c.x, y: c.y, z: T0 - cuba.prof + 40 })
     }
 
     // Saias penduradas sob o tampo
@@ -179,7 +318,6 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
       })
       g.translate(0, 0, -s.altura)
       solido(g, matSaia)
-      baixoZ = Math.min(baixoZ, -s.altura)
     }
 
     // Área molhada: chapa azul translúcida logo acima do tampo
@@ -223,12 +361,7 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
     seg([maxX + f * 0.6, minY, 0], [maxX + f * 1.2, minY, 0])
     seg([maxX + f * 0.6, maxY, 0], [maxX + f * 1.2, maxY, 0])
     lab(r(maxY - minY), maxX + f * 1.5, (minY + maxY) / 2, 0)
-    if (profMax > 0) {
-      const c = m.placas.find((p) => p.cubas.length > 0)!.cubas[0]
-      const cx = c.contorno.reduce((s, q) => s + q.x, 0) / c.contorno.length
-      const cy = c.contorno.reduce((s, q) => s + q.y, 0) / c.contorno.length
-      lab(`cuba ${r(profMax)}`, cx, cy, topoZ - profMax + raio * 0.08)
-    }
+    for (const t of rotulos) lab(t.txt, t.x, t.y, t.z)
     const saiaMax = Math.max(0, ...m.placas.flatMap((p) => p.saias.map((s) => s.altura)))
     if (saiaMax > 0) {
       const s = m.placas.flatMap((p) => p.saias)[0]
@@ -266,7 +399,6 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
   grade.position.set(centro.x, caixa.min.y - raio * 0.04 - 0.5, centro.z)
   cena.add(grade)
 
-  void baixoZ
   return { cena, centro, raio }
 }
 

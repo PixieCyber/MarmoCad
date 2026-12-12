@@ -68,6 +68,7 @@ export function ModalExportar() {
           </label>
           <span className="text-xs text-slate-500">
             {lista.totalPecas} peça(s) · {fmtM2(lista.areaTotal)} m²
+            {lista.areaMolhadaTotal > 0 && ` (molhada ${fmtM2(lista.areaMolhadaTotal)} · seca ${fmtM2(lista.areaSecaTotal)})`}
           </span>
         </div>
 
@@ -129,17 +130,27 @@ export function ModalExportar() {
                   <th className="px-2 py-1 text-right">Larg.</th>
                   <th className="px-2 py-1 text-right">Qtd</th>
                   <th className="px-2 py-1 text-right">Recortes</th>
+                  {lista.areaMolhadaTotal > 0 && <th className="px-2 py-1 text-right text-blue-600">Molhada</th>}
+                  {lista.areaMolhadaTotal > 0 && <th className="px-2 py-1 text-right">Seca</th>}
                   <th className="px-2 py-1 text-right">m²</th>
                 </tr>
               </thead>
               <tbody>
                 {lista.itens.map((i, n) => (
                   <tr key={n} className="border-t border-slate-100">
-                    <td className="px-2 py-1">{i.nome}</td>
+                    <td className="px-2 py-1">
+                      {i.nome}
+                      {i.acabamento && <span className="block text-[10px] text-slate-400">Borda: {i.acabamento}</span>}
+                      {i.criterio.length > 0 && (
+                        <span className="block text-[10px] text-slate-400">A critério do marmorista: {i.criterio.join('; ')}</span>
+                      )}
+                    </td>
                     <td className="px-2 py-1 text-right">{i.comprimento}</td>
                     <td className="px-2 py-1 text-right">{i.largura}</td>
                     <td className="px-2 py-1 text-right">{i.quantidade}</td>
                     <td className="px-2 py-1 text-right">{i.recortes}</td>
+                    {lista.areaMolhadaTotal > 0 && <td className="px-2 py-1 text-right text-blue-600">{fmtM2(i.areaMolhada * i.quantidade)}</td>}
+                    {lista.areaMolhadaTotal > 0 && <td className="px-2 py-1 text-right">{fmtM2(i.areaSeca * i.quantidade)}</td>}
                     <td className="px-2 py-1 text-right">{fmtM2(i.area * i.quantidade)}</td>
                   </tr>
                 ))}

@@ -30,11 +30,18 @@ function grupo(x: unknown): GrupoPeca | undefined {
         : undefined
     const cubaProf = ok(t.cubaProf) && t.cubaProf > 0 && t.cubaProf < 2000 ? t.cubaProf : undefined
     const borda = t.borda === 1 || t.borda === 2 ? t.borda : undefined
+    const bordaLados = typeof t.bordaLados === 'string' ? t.bordaLados.replace(/[^fted]/g, '').slice(0, 4) : ''
+    const ba = obj(t.bacia)
+    const bacia =
+      ba && (ba.tipo === 'apoio' || ba.tipo === 'esculpida') && ok(ba.prof) && ba.prof > 0 && ba.prof < 2000
+        ? { tipo: ba.tipo as 'apoio' | 'esculpida', prof: ba.prof }
+        : undefined
     tridi = {
       espessura: t.espessura,
       ...(saia && saia.lados ? { saia } : {}),
       ...(cubaProf ? { cubaProf } : {}),
-      ...(borda ? { borda } : {}),
+      ...(borda ? { borda, bordaLados: bordaLados || 'ftde' } : {}),
+      ...(bacia ? { bacia } : {}),
     }
   }
   return { id: o.id.slice(0, 100), nome: o.nome.slice(0, 200), ...(criterio.length ? { criterio } : {}), ...(tridi ? { tridi } : {}) }
@@ -47,9 +54,10 @@ function entidade(x: unknown): Entidade | null {
   const peca = grupo(o.peca)
   // A zona só vale para retângulo e polígono fechado
   const podeZona = o.tipo === 'retangulo' || (o.tipo === 'polilinha' && o.fechada === true)
-  const base: { id: string; peca?: GrupoPeca; zona?: 'molhada' } = { id }
+  const base: { id: string; peca?: GrupoPeca; zona?: 'molhada'; cuba?: 'boca' | 'fundo' } = { id }
   if (peca) base.peca = peca
   if (podeZona && o.zona === 'molhada') base.zona = 'molhada'
+  if ((o.tipo === 'linha' || o.tipo === 'arco') && (o.cuba === 'boca' || o.cuba === 'fundo')) base.cuba = o.cuba
 
   switch (o.tipo) {
     case 'linha': {
