@@ -1,14 +1,23 @@
 import { useEffect } from 'react'
 import { useDesenhoStore } from './store'
+import { salvarAgora } from './persistencia/autosave'
 
 /** Atalhos de teclado do editor. */
 export function useAtalhos() {
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
+      // Ctrl+S sempre salva (e impede o navegador de "salvar a página")
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        void salvarAgora()
+        return
+      }
+
       const alvo = e.target as HTMLElement | null
       if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.isContentEditable)) return
 
       const s = useDesenhoStore.getState()
+      if (s.modal) return // janela aberta: o editor não reage ao teclado
 
       // Ctrl (ou Cmd): desfazer, refazer, copiar, colar, duplicar, selecionar tudo
       if (e.ctrlKey || e.metaKey) {

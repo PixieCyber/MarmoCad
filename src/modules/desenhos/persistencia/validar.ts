@@ -1,0 +1,111 @@
+import type { Desenho, Entidade, Folha, GrupoPeca, Ponto } from '../types'
+
+// Tudo que vem de arquivo ou do banco é tratado como "não confiável":
+// só entra no desenho o que tem o formato certo, para um arquivo ruim não quebrar o editor.
+
+const MAX_ENTIDADES = 50000
+const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) < 1e9
+const txt = (x: unknown, max = 500): string => (typeof x === 'string' ? x.slice(0, max) : '')
+const obj = (x: unknown): Record<string, unknown> | null =>
+  x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : null
+
+function ponto(x: unknown): Ponto | null {
+  const o = obj(x)
+  return o && ok(o.x) && ok(o.y) ? { x: o.x, y: o.y } : null
+}
+
+function grupo(x: unknown): GrupoPeca | undefined {
+  const o = obj(x)
+  return o && typeof o.id === 'string' && typeof o.nome === 'string'
+    ? { id: o.id.slice(0, 100), nome: o.nome.slice(0, 200) }
+    : undefined
+}
+
+function entidade(x: unknown): Entidade | null {
+  const o = obj(x)
+  if (!o) return null
+  const id = typeof o.id === 'string' && o.id ? o.id.slice(0, 100) : crypto.randomUUID()
+  const peca = grupo(o.peca)
+  const base = peca ? { id, peca } : { id }
+
+  switch (o.tipo) {
+    case 'linha': {
+      const a = ponto(o.inicio)
+      const b = ponto(o.fim)
+      return a && b ? { ...base, tipo: 'linha', inicio: a, fim: b } : null
+    }
+    case 'retangulo': {
+      const a = ponto(o.canto1)
+      const b = ponto(o.canto2)
+      return a && b ? { ...base, tipo: 'retangulo', canto1: a, canto2: b } : null
+    }
+    case 'circulo': {
+      const c = ponto(o.centro)
+      return c && ok(o.raio) && o.raio > 0 ? { ...base, tipo: 'circulo', centro: c, raio: o.raio } : null
+    }
+    case 'polilinha': {
+      if (!Array.isArray(o.pontos) || o.pontos.length < 2) return null
+      const pontos = o.pontos.map(ponto)
+      if (pontos.some((p) => p === null)) return null
+      return {
+        ...base,
+        tipo: 'polilinha',
+        pontos: pontos as Ponto[],
+        fechada: o.fechada === true && pontos.length >= 3,
+      }
+    }
+    case 'arco': {
+      const c = ponto(o.centro)
+      return c && ok(o.raio) && o.raio > 0 && ok(o.anguloInicio) && ok(o.anguloFim)
+        ? { ...base, tipo: 'arco', centro: c, raio: o.raio, anguloInicio: o.anguloInicio, anguloFim: o.anguloFim }
+        : null
+    }
+    case 'cota': {
+      const a = ponto(o.p1)
+      const b = ponto(o.p2)
+      return a && b && ok(o.offset) ? { ...base, tipo: 'cota', p1: a, p2: b, offset: o.offset } : null
+    }
+    default:
+      return null
+  }
+}
+
+/** Converte um objeto qualquer em Desenho válido (campos que faltam ganham valor padrão). */
+export function normalizarDesenho(x: unknown): Desenho | null {
+  const o = obj(x)
+  if (!o || !Array.isArray(o.entidades)) return null
+
+  const entidades = o.entidades
+    .slice(0, MAX_ENTIDADES)
+    .map(entidade)
+    .filter((e): e is Entidade => e !== null)
+
+  const folha: Folha = o.folha === 'A4' || o.folha === 'A3' ? o.folha : 'nenhuma'
+
+  return {
+    id: typeof o.id === 'string' && o.id ? o.id.slice(0, 100) : crypto.randomUUID(),
+    nome: txt(o.nome, 200) || 'Sem nome',
+    marmoraria: txt(o.marmoraria),
+    cliente: txt(o.cliente),
+    clienteId: txt(o.clienteId, 100),
+    pedido: txt(o.pedido, 100),
+    material: txt(o.material),
+    observacoes: txt(o.observacoes, 5000),
+    escala: ok(o.escala) && o.escala > 0 && o.escala <= 1000 ? o.escala : 10,
+    folha,
+    entidades,
+  }
+}
+
+/** Projeto "em branco": ainda sem desenho e sem nenhum dado preenchido (não vale a pena salvar). */
+export function ehPristino(d: Desenho): boolean {
+  return (
+    d.entidades.length === 0 &&
+    d.nome === 'Novo desenho' &&
+    !d.marmoraria &&
+    !d.cliente &&
+    !d.pedido &&
+    !d.material &&
+    !d.observacoes
+  )
+}

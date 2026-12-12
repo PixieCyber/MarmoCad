@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { novoDesenho, type Desenho, type Entidade, type Folha, type GrupoPeca, type Polilinha, type Ponto } from './types'
-import { mover, telaParaMundo, zoomNoPonto, type Viewport } from './engine/viewport'
+import { ZOOM_MAX, ZOOM_MIN, mover, telaParaMundo, zoomNoPonto, type Viewport } from './engine/viewport'
 import { calcularSnap, type TipoSnap } from './engine/snap'
 import { caixaDe, distancia, ortogonalizar } from './engine/geometry'
 import { cotasAutomaticas } from './engine/cotasAuto'
@@ -13,8 +13,18 @@ import { FERRAMENTAS, type FerramentaId } from './tools/ferramentas'
 type Caixa = { a: Ponto; b: Ponto; soma: boolean }
 type Arrasto = { base: Ponto; delta: Ponto }
 
+type DadosProjeto = Pick<Desenho, 'nome' | 'marmoraria' | 'cliente' | 'pedido' | 'material' | 'observacoes'>
+
+export type EstadoSalvar = 'ok' | 'pendente' | 'salvando' | 'erro'
+
 type Estado = {
   desenho: Desenho
+  /** Última versão gravada no navegador (ou carregada de lá): se for diferente de `desenho`, há algo a salvar */
+  desenhoSalvo: Desenho | null
+  estadoSalvar: EstadoSalvar
+  erroSalvar: string
+  /** Janela aberta no momento */
+  modal: 'projetos' | 'dados' | null
   viewport: Viewport
   /** Tamanho da área de desenho em px */
   tamanho: { w: number; h: number }
@@ -71,6 +81,11 @@ type Estado = {
   definirFolha: (folha: Folha) => void
   cotarSelecao: () => void
   alternarPainelPecas: () => void
+  enquadrarTudo: () => void
+  abrirDesenho: (d: Desenho) => void
+  novoProjeto: () => void
+  atualizarDados: (dados: Partial<DadosProjeto>) => void
+  abrirModal: (m: 'projetos' | 'dados' | null) => void
   inserirPeca: (nome: string, itens: ItemGerado[], cotar: boolean) => void
   selecionarPeca: (grupoId: string) => void
 
@@ -98,6 +113,27 @@ const LARGURA_PROPRIEDADES = 240
 
 function vistaInicial(h: number): Viewport {
   return { zoom: ZOOM_INICIAL, offsetX: MARGEM, offsetY: h - MARGEM }
+}
+
+/** Vista que enquadra todos os objetos na área de desenho (w × h px). */
+function vistaParaEntidades(entidades: Entidade[], w: number, h: number): Viewport {
+  if (entidades.length === 0 || w <= 0 || h <= 0) return vistaInicial(h > 0 ? h : 600)
+  const lim = entidades.map(limitesDe)
+  const minX = Math.min(...lim.map((l) => l.minX))
+  const minY = Math.min(...lim.map((l) => l.minY))
+  const maxX = Math.max(...lim.map((l) => l.maxX))
+  const maxY = Math.max(...lim.map((l) => l.maxY))
+  const bw = Math.max(maxX - minX, 1)
+  const bh = Math.max(maxY - minY, 1)
+  const zoom = Math.min(
+    ZOOM_MAX,
+    Math.max(ZOOM_MIN, Math.min((w - 2 * MARGEM) / bw, (h - 2 * MARGEM) / bh, 2)),
+  )
+  return {
+    zoom,
+    offsetX: w / 2 - ((minX + maxX) / 2) * zoom,
+    offsetY: h / 2 + ((minY + maxY) / 2) * zoom,
+  }
 }
 
 export const useDesenhoStore = create<Estado>()((set, get) => {
@@ -161,8 +197,14 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     set(limpar)
   }
 
+  const inicial = novoDesenho()
+
   return {
-    desenho: novoDesenho(),
+    desenho: inicial,
+    desenhoSalvo: inicial,
+    estadoSalvar: 'ok',
+    erroSalvar: '',
+    modal: null,
     viewport: vistaInicial(600),
     tamanho: { w: 0, h: 0 },
 
@@ -315,6 +357,34 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     },
 
     alternarPainelPecas: () => set((s) => ({ painelPecas: !s.painelPecas })),
+
+    enquadrarTudo: () =>
+      set((s) => ({ viewport: vistaParaEntidades(s.desenho.entidades, s.tamanho.w, s.tamanho.h) })),
+
+    /** Abre um projeto (já gravado): zera seleção e histórico e enquadra o desenho. */
+    abrirDesenho: (d) =>
+      set((s) => ({
+        desenho: d,
+        desenhoSalvo: d,
+        estadoSalvar: 'ok',
+        erroSalvar: '',
+        selecao: [],
+        hover: null,
+        arrasto: null,
+        caixa: null,
+        passado: [],
+        futuro: [],
+        inicio: null,
+        rascunho: [],
+        medida: '',
+        viewport: vistaParaEntidades(d.entidades, s.tamanho.w, s.tamanho.h),
+      })),
+
+    novoProjeto: () => get().abrirDesenho(novoDesenho()),
+
+    atualizarDados: (dados) => set((s) => ({ desenho: { ...s.desenho, ...dados } })),
+
+    abrirModal: (modal) => set({ modal }),
 
     /** Insere uma peça do catálogo no centro da área visível e a deixa selecionada. */
     inserirPeca: (nome, itens, cotar) => {

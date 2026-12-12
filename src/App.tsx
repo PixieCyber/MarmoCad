@@ -1,9 +1,14 @@
+import { useEffect } from 'react'
 import { Canvas } from './modules/desenhos/components/Canvas'
 import { Barra } from './modules/desenhos/components/Barra'
 import { Propriedades } from './modules/desenhos/components/Propriedades'
 import { PainelPecas } from './modules/desenhos/components/PainelPecas'
 import { useDesenhoStore } from './modules/desenhos/store'
+import { ModalDados } from './modules/desenhos/components/ModalDados'
+import { ModalProjetos } from './modules/desenhos/components/ModalProjetos'
 import { useAtalhos } from './modules/desenhos/useAtalhos'
+import { carregarInicial, iniciarAutosave } from './modules/desenhos/persistencia/autosave'
+import { ehPristino } from './modules/desenhos/persistencia/validar'
 import { PX_POR_MM } from './modules/desenhos/engine/viewport'
 import { FERRAMENTAS } from './modules/desenhos/tools/ferramentas'
 import type { Folha } from './modules/desenhos/types'
@@ -13,12 +18,24 @@ const ESCALAS = [1, 2, 5, 10, 20, 25, 50, 100]
 export default function App() {
   useAtalhos()
 
+  // Liga o salvamento automático e reabre o último projeto
+  useEffect(() => {
+    const parar = iniciarAutosave()
+    void carregarInicial()
+    return parar
+  }, [])
+
   const zoom = useDesenhoStore((s) => s.viewport.zoom)
   const atual = useDesenhoStore((s) => s.atual)
   const tamanho = useDesenhoStore((s) => s.tamanho)
   const ferramenta = useDesenhoStore((s) => s.ferramenta)
   const inicio = useDesenhoStore((s) => s.inicio)
   const rascunho = useDesenhoStore((s) => s.rascunho)
+  const desenho = useDesenhoStore((s) => s.desenho)
+  const estadoSalvar = useDesenhoStore((s) => s.estadoSalvar)
+  const erroSalvar = useDesenhoStore((s) => s.erroSalvar)
+  const abrirModal = useDesenhoStore((s) => s.abrirModal)
+  const enquadrarTudo = useDesenhoStore((s) => s.enquadrarTudo)
   const escala = useDesenhoStore((s) => s.desenho.escala)
   const folha = useDesenhoStore((s) => s.desenho.folha)
   const definirEscala = useDesenhoStore((s) => s.definirEscala)
@@ -46,9 +63,38 @@ export default function App() {
 
   return (
     <div className="flex h-dvh flex-col bg-slate-50 text-slate-800">
-      <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-2">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-4 py-2">
         <h1 className="text-lg font-bold text-blue-600">MarmoCAD</h1>
-        <div className="ml-auto flex items-center gap-2">
+        <button className={botao} onClick={() => abrirModal('projetos')}>
+          Projetos
+        </button>
+        <button
+          onClick={() => abrirModal('dados')}
+          title="Dados do projeto (cliente, pedido, marmoraria…)"
+          className="flex min-w-0 max-w-64 flex-col items-start rounded px-2 py-0.5 text-left hover:bg-slate-100"
+        >
+          <span className="max-w-full truncate text-sm font-semibold">{desenho.nome}</span>
+          <span className="max-w-full truncate text-[11px] text-slate-500">
+            {[desenho.cliente, desenho.pedido && `Pedido ${desenho.pedido}`].filter(Boolean).join(' · ') ||
+              'Clique para preencher os dados'}
+          </span>
+        </button>
+        <span
+          role="status"
+          title={erroSalvar}
+          className={`text-xs ${estadoSalvar === 'erro' ? 'font-semibold text-red-600' : 'text-slate-400'}`}
+        >
+          {estadoSalvar === 'erro'
+            ? '⚠ Não salvo'
+            : estadoSalvar === 'salvando'
+              ? 'Salvando…'
+              : estadoSalvar === 'pendente'
+                ? 'Alterações pendentes…'
+                : ehPristino(desenho)
+                  ? 'Novo projeto'
+                  : '✓ Salvo'}
+        </span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1 text-xs text-slate-500">
             Escala
             <select
@@ -87,8 +133,11 @@ export default function App() {
           <button className={botao} onClick={() => zoomEm(centro, 1.25)} title="Aumentar zoom">
             +
           </button>
-          <button className={botao} onClick={enquadrar}>
+          <button className={botao} onClick={enquadrar} title="Volta para a origem (0, 0)">
             Origem
+          </button>
+          <button className={botao} onClick={enquadrarTudo} title="Mostra todo o desenho">
+            Tudo
           </button>
         </div>
       </header>
@@ -117,6 +166,8 @@ export default function App() {
           <span>Zoom: {Math.round((zoom / PX_POR_MM) * 100)}%</span>
         </span>
       </footer>
+      <ModalProjetos />
+      <ModalDados />
     </div>
   )
 }

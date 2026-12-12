@@ -61,8 +61,12 @@ export type Desenho = {
   id: string
   nome: string
   marmoraria: string
+  /** Nome do cliente (digitado). `clienteId` é reservado para a integração com o cadastro de clientes. */
+  cliente: string
   clienteId: string
   pedido: string
+  material: string
+  observacoes: string
   /** Escala de impressão: 10 significa 1:10 */
   escala: number
   /** Moldura da folha de impressão mostrada na tela (paisagem) */
@@ -75,8 +79,11 @@ export function novoDesenho(): Desenho {
     id: crypto.randomUUID(),
     nome: 'Novo desenho',
     marmoraria: '',
+    cliente: '',
     clienteId: '',
     pedido: '',
+    material: '',
+    observacoes: '',
     escala: 10,
     folha: 'nenhuma',
     entidades: [],
