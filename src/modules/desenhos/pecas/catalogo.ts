@@ -20,9 +20,11 @@ export type ItemGerado = {
   cotar?: boolean
   /** Peça separada dentro da mesma inserção (ex.: saia, espelho): vira outro grupo, com o próprio item na lista de peças. */
   grupo?: string
+  /** Nome da peça separada na lista (vários grupos podem ter o mesmo nome: peças iguais somam a quantidade). Padrão: o próprio `grupo`. */
+  grupoNome?: string
 }
 
-export type GrupoCatalogo = 'pecas' | 'lavatorios'
+export type GrupoCatalogo = 'pecas' | 'lavatorios' | 'nichos'
 
 export type PecaCatalogo = {
   id: string
@@ -854,6 +856,89 @@ const lavParedeV = comVistas(lavParede, {
   perfis: perfisParede,
 })
 
+// ---------------------------------------------------------------------------
+// Nicho de banheiro: moldura de pedra com prateleiras. Frente, corte lateral e peças para o corte.
+// ---------------------------------------------------------------------------
+
+const nicho: PecaCatalogo = {
+  id: 'nicho',
+  nome: 'Nicho de banheiro',
+  grupo: 'nichos',
+  curto: 'Nicho com prateleiras',
+  descricao:
+    'Nicho de parede em pedra, com prateleiras. Mostra a frente e o corte, e cada peça (laterais, topo, base e prateleiras) para o corte.',
+  campos: [
+    campo('largura', 'Largura externa', 465),
+    campo('altura', 'Altura externa', 1015),
+    campo('espessura', 'Espessura da pedra', 30, { dica: 'Laterais, topo e base (a borda vista na frente)' }),
+    campo('profundidade', 'Profundidade do nicho', 100, { dica: 'Do fundo (parede) até a frente' }),
+    campo('prateleiras', 'Nº de prateleiras', 2, { min: 0, dica: 'Divididas em espaços iguais. 0 = sem prateleira' }),
+    campo('espessuraPrat', 'Espessura da prateleira', 30),
+    campo('pecas', 'Peças para o corte', 1, {
+      opcoes: [
+        { valor: 1, rotulo: 'Desenhar abaixo' },
+        { valor: 2, rotulo: 'Não desenhar' },
+      ],
+    }),
+  ],
+  gerar: (v) => {
+    const Lw = v.largura
+    const H = v.altura
+    const e = limitar(v.espessura, 1, (Math.min(Lw, H) - 10) / 2)
+    const D = limitar(v.profundidade, 1, 2000)
+    const Li = Lw - 2 * e
+    const Hi = H - 2 * e
+    const t = limitar(v.espessuraPrat, 1, Math.max(1, Hi / 2))
+    // Cada espaço entre prateleiras precisa de pelo menos 10 mm
+    const n = Math.min(Math.round(limitar(v.prateleiras, 0, 20)), Math.max(0, Math.floor((Hi - 10) / (t + 10))))
+    const c = (Hi - n * t) / (n + 1) // altura livre de cada espaço
+    const zPrat = (i: number) => e + i * c + (i - 1) * t // base da prateleira i (1..n)
+
+    const frente: ItemGerado[] = [
+      ...retanguloRef(0, 0, Lw, H),
+      ...retanguloRef(e, e, Li, Hi),
+      ...Array.from({ length: n }, (_, k) => retanguloRef(e, zPrat(k + 1), Li, t)).flat(),
+      // cotas: borda, vão e borda em cima; largura embaixo; altura dos dois lados
+      cotaV({ x: 0, y: H }, { x: e, y: H }, AFASTA_COTA),
+      cotaV({ x: e, y: H }, { x: Lw - e, y: H }, AFASTA_COTA),
+      cotaV({ x: Lw - e, y: H }, { x: Lw, y: H }, AFASTA_COTA),
+      cotaV({ x: 0, y: 0 }, { x: Lw, y: 0 }, -AFASTA_COTA),
+      cotaV({ x: Lw, y: 0 }, { x: Lw, y: H }, -AFASTA_COTA),
+      cotaV({ x: e, y: e }, { x: e, y: H - e }, AFASTA_COTA),
+    ]
+
+    // Corte lateral (pelo meio): o fundo (parede) fica à esquerda, voltado para a vista frontal
+    const corte: ItemGerado[] = [
+      ...retanguloRef(0, 0, D, e),
+      ...retanguloRef(0, H - e, D, e),
+      ...Array.from({ length: n }, (_, k) => retanguloRef(0, zPrat(k + 1), D, t)).flat(),
+      cotaV({ x: 0, y: 0 }, { x: D, y: 0 }, -AFASTA_COTA),
+      cotaV({ x: 0, y: 0 }, { x: 0, y: H }, AFASTA_COTA),
+      // altura livre de cada espaço
+      ...Array.from({ length: n + 1 }, (_, k) => {
+        const z0 = e + k * (c + t)
+        return cotaV({ x: D, y: z0 }, { x: D, y: z0 + c }, -AFASTA_COTA)
+      }),
+    ]
+    const itens = [...frente, ...corte.map((i) => ({ ...i, e: transladar(i.e, Lw + 3 * VAO_VISTAS, 0) }))]
+
+    // Peças para o corte, uma embaixo da outra (peças iguais somam a quantidade na lista)
+    if (v.pecas === 1) {
+      let y = 0
+      const peca = (chave: string, nome: string, comprimento: number) => {
+        y -= VAO_AVULSAS + D
+        itens.push({ ...retangulo(0, y, comprimento, D, true), grupo: chave, grupoNome: nome })
+      }
+      peca('lateral 1', 'lateral', H)
+      peca('lateral 2', 'lateral', H)
+      peca('topo', 'topo', Li)
+      peca('base', 'base', Li)
+      for (let k = 1; k <= n; k++) peca(`prateleira ${k}`, 'prateleira', Li)
+    }
+    return itens
+  },
+}
+
 export const CATALOGO: PecaCatalogo[] = [
   bancada,
   lavatorio,
@@ -869,11 +954,13 @@ export const CATALOGO: PecaCatalogo[] = [
   lavEsculpidaV,
   lavParedeV,
   lavChanfradoV,
+  nicho,
 ]
 
 export const GRUPOS_CATALOGO: { id: GrupoCatalogo; titulo: string }[] = [
   { id: 'pecas', titulo: 'Peças' },
   { id: 'lavatorios', titulo: 'Lavatórios (tipos de cuba)' },
+  { id: 'nichos', titulo: 'Nichos' },
 ]
 
 /** Converte os textos digitados em números, usando o padrão quando inválido ou abaixo do mínimo. */
