@@ -65,9 +65,11 @@ function entidade(x: unknown): Entidade | null {
   const peca = grupo(o.peca)
   // A zona só vale para retângulo e polígono fechado
   const podeZona = o.tipo === 'retangulo' || (o.tipo === 'polilinha' && o.fechada === true)
-  const base: { id: string; peca?: GrupoPeca; zona?: 'molhada'; cuba?: 'boca' | 'fundo' } = { id }
+  const base: { id: string; peca?: GrupoPeca; zona?: 'molhada'; cuba?: 'boca' | 'fundo'; altura3d?: number; elev3d?: number } = { id }
   if (peca) base.peca = peca
   if (podeZona && o.zona === 'molhada') base.zona = 'molhada'
+  if (ok(o.altura3d) && o.altura3d >= 0 && o.altura3d <= 100000) base.altura3d = o.altura3d
+  if (ok(o.elev3d) && Math.abs(o.elev3d) <= 100000) base.elev3d = o.elev3d
   if ((o.tipo === 'linha' || o.tipo === 'arco') && (o.cuba === 'boca' || o.cuba === 'fundo')) base.cuba = o.cuba
 
   switch (o.tipo) {

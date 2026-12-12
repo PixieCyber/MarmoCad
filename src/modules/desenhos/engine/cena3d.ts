@@ -1,13 +1,45 @@
 import type * as THREE from 'three'
+import type { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
+import type { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
+import type { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { Modelo3D } from './modelo3d'
 import { recortarNaCaixa } from '../exportar/pecas'
 
 type Three = typeof import('three')
 
+/** Linhas grossas (o WebGL só desenha linhas de 1 px): vêm de módulos do Three. */
+export type Lib = {
+  LineSegments2: typeof LineSegments2
+  LineSegmentsGeometry: typeof LineSegmentsGeometry
+  LineMaterial: typeof LineMaterial
+}
+
+/** Estilos visuais, como no AutoCAD: realista, conceitual, linhas ocultas e aramado. */
+export type Estilo = 'real' | 'conceitual' | 'ocultas' | 'aramado'
+
+export async function carregar3d(): Promise<{ T: Three; L: Lib }> {
+  const [T, a, b, c] = await Promise.all([
+    import('three'),
+    import('three/examples/jsm/lines/LineSegments2.js'),
+    import('three/examples/jsm/lines/LineSegmentsGeometry.js'),
+    import('three/examples/jsm/lines/LineMaterial.js'),
+  ])
+  return { T, L: { LineSegments2: a.LineSegments2, LineSegmentsGeometry: b.LineSegmentsGeometry, LineMaterial: c.LineMaterial } }
+}
+
+/** Ajusta a espessura e a resolução das linhas ao tamanho (em px) e ao pixel ratio do desenho. */
+export function ajustarLinhas(c: Cena, w: number, h: number, pr: number) {
+  for (const m of c.linhas) {
+    m.resolution.set(w * pr, h * pr)
+    m.linewidth = 1.6 * pr
+  }
+}
+
 const COR_MOLHADA = 0x2f7df6
 
 export type Cena = {
   cena: THREE.Scene
+  linhas: LineMaterial[]
   /** Centro e tamanho da caixa que envolve tudo (mm, já em coordenadas do mundo 3D) */
   centro: THREE.Vector3
   raio: number
@@ -116,12 +148,17 @@ export function anelDeslocado(pts: P[], dist: number[]): P[] {
 }
 
 /** Monta a cena 3D: plano da planta no chão (X, Z) e a altura em Y. Planta (x, y) vira (x, -y). */
-export function criarCena(T: Three, m: Modelo3D): Cena {
+export function criarCena(T: Three, L: Lib, m: Modelo3D, estilo: Estilo = 'real'): Cena {
   const cena = new T.Scene()
-  cena.background = new T.Color(0xf1f5f9)
+  const aramado = estilo === 'aramado'
+  const ocultas = estilo === 'ocultas' || aramado
+  const realista = estilo === 'real'
+  cena.background = new T.Color(ocultas ? 0xffffff : 0xf1f5f9)
   const grupo = new T.Group()
   grupo.rotation.x = -Math.PI / 2 // trabalhamos em (x, y, z-para-cima) e giramos tudo uma vez
   cena.add(grupo)
+  /** Onde os objetos novos entram: o grupo geral ou o grupo de uma peça (com sua elevação) */
+  let alvo: THREE.Object3D = grupo
 
   const cores = corDaPedra(m.material)
   const tex = texturaPedra(T, cores.pedra)
@@ -129,10 +166,39 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
   if (tex) tex.repeat.set(1 / 400, 1 / 400)
   if (texSaia) texSaia.repeat.set(1 / 400, 1 / 400)
 
-  const matPedra = new T.MeshStandardMaterial({ color: tex ? 0xffffff : cores.pedra, map: tex, roughness: 0.32, metalness: 0.08 })
-  const matSaia = new T.MeshStandardMaterial({ color: texSaia ? 0xffffff : cores.saia, map: texSaia, roughness: 0.4, metalness: 0.05 })
-  const matBacia = new T.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.15, metalness: 0.1, side: T.BackSide })
-  const contornoLinha = new T.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.45 })
+  const poly = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }
+  // Em linhas ocultas e aramado os materiais são planos e brancos (ou invisíveis); nos outros, de pedra
+  const std = (extra: THREE.MeshStandardMaterialParameters): THREE.Material => {
+    if (ocultas) return new T.MeshBasicMaterial({ color: 0xffffff, side: extra.side, visible: !aramado, ...poly })
+    return new T.MeshStandardMaterial({ ...extra, ...poly })
+  }
+  const matPedra = std({ color: tex && realista ? 0xffffff : cores.pedra, map: realista ? tex : null, roughness: 0.32, metalness: 0.08 })
+  const matSaia = std({ color: texSaia && realista ? 0xffffff : cores.saia, map: realista ? texSaia : null, roughness: 0.4, metalness: 0.05 })
+  const matBacia = std({ color: 0xf8fafc, roughness: 0.15, metalness: 0.1, side: T.BackSide })
+  const matPedraDupla = std({ color: tex && realista ? 0xffffff : cores.pedra, map: realista ? tex : null, roughness: 0.32, metalness: 0.08, side: T.DoubleSide })
+  const matEsculpida = matPedraDupla
+  const matPorcelana = std({ color: 0xfafafa, roughness: 0.12, metalness: 0.05, side: T.DoubleSide })
+  const matParede = std({ color: 0xe2e8f0, roughness: 0.9, metalness: 0 })
+  const matLinha = new L.LineMaterial({ color: 0x111827, linewidth: 1.6, depthTest: !aramado })
+  const linhasMat: LineMaterial[] = [matLinha]
+
+  /** Arestas nítidas (linhas grossas) de uma geometria; `costuras` são alturas de emendas internas que não são arestas reais. */
+  const arestas = (geo: THREE.BufferGeometry, costuras: number[] = [], matL: LineMaterial = matLinha) => {
+    const pos = new T.EdgesGeometry(geo, 30).getAttribute('position')
+    const out: number[] = []
+    for (let i = 0; i + 1 < pos.count; i += 2) {
+      const za = pos.getZ(i)
+      const zb = pos.getZ(i + 1)
+      if (costuras.length && Math.abs(za - zb) < 1e-4 && costuras.some((c) => Math.abs(c - za) < 1e-3)) continue
+      out.push(pos.getX(i), pos.getY(i), za, pos.getX(i + 1), pos.getY(i + 1), zb)
+    }
+    if (out.length === 0) return
+    const g = new L.LineSegmentsGeometry()
+    g.setPositions(out)
+    const ls = new L.LineSegments2(g, matL)
+    ls.renderOrder = 2
+    alvo.add(ls)
+  }
 
   const forma = (pts: { x: number; y: number }[], furos: { x: number; y: number }[][]) => {
     const s = new T.Shape(pts.map((p) => new T.Vector2(p.x, p.y)))
@@ -153,13 +219,13 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
       else uv.setXY(i, pos.getX(i), pos.getZ(i))
     }
   }
-  const solido = (geo: THREE.BufferGeometry, mat: THREE.Material, arestas = true) => {
+  const solido = (geo: THREE.BufferGeometry, mat: THREE.Material, linhas = true, costuras: number[] = []) => {
     uvMundo(geo)
     const malha = new T.Mesh(geo, mat)
-    malha.castShadow = true
-    malha.receiveShadow = true
-    grupo.add(malha)
-    if (arestas) grupo.add(new T.LineSegments(new T.EdgesGeometry(geo, 40), contornoLinha))
+    malha.castShadow = !ocultas
+    malha.receiveShadow = !ocultas
+    alvo.add(malha)
+    if (linhas) arestas(geo, costuras)
   }
 
   let minX = Infinity
@@ -169,26 +235,20 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
   let topoZ = 0
   let profMax = 0
 
+  let rotulosPeca = 0
   const rotulos: { txt: string; x: number; y: number; z: number }[] = []
   const centroDe = (pts: { x: number; y: number }[]) => ({
     x: pts.reduce((t, q) => t + q.x, 0) / pts.length,
     y: pts.reduce((t, q) => t + q.y, 0) / pts.length,
   })
-  const material = (extra: THREE.MeshStandardMaterialParameters) => new T.MeshStandardMaterial(extra)
-  const matPorcelana = material({ color: 0xfafafa, roughness: 0.12, metalness: 0.05, side: T.DoubleSide })
-  const matPedraDupla = matPedra.clone()
-  matPedraDupla.side = T.DoubleSide
-  const matEsculpida = matPedra.clone()
-  matEsculpida.side = T.DoubleSide
-
   /** Faixa entre anéis de mesmo número de pontos (cada anel em uma altura). */
-  const loft = (aneis: { pts: { x: number; y: number }[]; z: number }[], mat: THREE.Material) => {
+  const loft = (aneis: { pts: { x: number; y: number }[]; z: number }[], mat: THREE.Material, fechado = true) => {
     const n = aneis[0].pts.length
     const pos: number[] = []
     for (const a of aneis) for (const q of a.pts) pos.push(q.x, q.y, a.z)
     const idx: number[] = []
     for (let k = 0; k < aneis.length - 1; k++)
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < (fechado ? n : n - 1); i++) {
         const j = (i + 1) % n
         const a0 = k * n + i
         const a1 = k * n + j
@@ -201,9 +261,10 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
     g.setIndex(idx)
     g.computeVertexNormals()
     const malha = new T.Mesh(g, mat)
-    malha.castShadow = true
-    malha.receiveShadow = true
-    grupo.add(malha)
+    malha.castShadow = !ocultas
+    malha.receiveShadow = !ocultas
+    alvo.add(malha)
+    arestas(g)
   }
 
   for (const p of m.placas) {
@@ -214,7 +275,11 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
       maxY = Math.max(maxY, q.y)
     }
     const T0 = p.espessura
-    topoZ = Math.max(topoZ, T0)
+    const pg = new T.Group()
+    pg.position.z = p.z0 ?? 0
+    grupo.add(pg)
+    alvo = pg
+    topoZ = Math.max(topoZ, T0 + (p.z0 ?? 0))
     const cx0 = Math.min(...p.contorno.map((q) => q.x))
     const cx1 = Math.max(...p.contorno.map((q) => q.x))
     const cy0 = Math.min(...p.contorno.map((q) => q.y))
@@ -245,32 +310,32 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
     const pb = esc ? (atravessa ? T0 : esc.prof) : 0
     const hAlto = Math.max(pb, rr)
 
-    const camada = (cont: { x: number; y: number }[], holes: { x: number; y: number }[][], z0: number, depth: number, linhas: boolean) => {
+    const costuras = [T0 - rr, T0 - pb, 6].filter((z) => z > 0.01 && z < T0 - 0.01)
+    const camada = (cont: { x: number; y: number }[], holes: { x: number; y: number }[][], z0: number, depth: number) => {
       if (depth <= 0.01) return
       const g = new T.ExtrudeGeometry(forma(cont, holes), { depth, bevelEnabled: false, curveSegments: 40 })
       g.translate(0, 0, z0)
-      solido(g, matPedra, linhas)
+      solido(g, matPedra, true, costuras)
     }
     const comBoca = esc ? [...p.furos, p.bacia!.boca] : p.furos
     const furosCorpo = atravessa ? comBoca : p.furos
-    const unico = hAlto === 0
     // Pingadeira: friso de 8 x 6 mm na face de baixo, atravessando a peça (só em peça sem furos)
     const gr = p.pingadeiraY !== undefined && furosCorpo.length === 0 && T0 > 14 ? 6 : 0
     if (gr > 0) {
       const y = p.pingadeiraY!
-      camada(p.contorno, furosCorpo, gr, T0 - hAlto - gr, false)
+      camada(p.contorno, furosCorpo, gr, T0 - hAlto - gr)
       for (const caixaBaixo of [
         { minX: -1e9, maxX: 1e9, minY: -1e9, maxY: y - 4 },
         { minX: -1e9, maxX: 1e9, minY: y + 4, maxY: 1e9 },
       ]) {
-        const poly = recortarNaCaixa(p.contorno, caixaBaixo)
-        if (poly.length >= 3) camada(poly, [], 0, gr, false)
+        const metade = recortarNaCaixa(p.contorno, caixaBaixo)
+        if (metade.length >= 3) camada(metade, [], 0, gr)
       }
-    } else camada(p.contorno, furosCorpo, 0, T0 - hAlto, unico)
-    if (pb > rr) camada(p.contorno, comBoca, T0 - pb, pb - rr, false)
+    } else camada(p.contorno, furosCorpo, 0, T0 - hAlto)
+    if (pb > rr) camada(p.contorno, comBoca, T0 - pb, pb - rr)
     if (rr > 0) {
       const topo = anelDeslocado(p.contorno, dist)
-      camada(topo, comBoca, T0 - rr, rr, true)
+      camada(topo, comBoca, T0 - rr, rr)
       const n = p.borda === 1 ? 6 : 1
       loft(
         Array.from({ length: n + 1 }, (_, k) => {
@@ -297,8 +362,9 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
       const piso = new T.ShapeGeometry(forma(fundo, []))
       piso.translate(0, 0, T0 - prof)
       const mp = new T.Mesh(piso, matEsculpida)
-      mp.receiveShadow = true
-      grupo.add(mp)
+      mp.receiveShadow = !ocultas
+      alvo.add(mp)
+      arestas(piso)
       const c = centroDe(esc.boca)
       rotulos.push({ txt: `cuba ${Math.round(prof)}`, x: c.x, y: c.y, z: T0 - prof + 40 })
       profMax = Math.max(profMax, prof)
@@ -316,9 +382,10 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
       fundoV.translate(0, 0, z0)
       for (const g of [paredes, fundoV]) {
         const mv = new T.Mesh(g, matPorcelana)
-        mv.castShadow = true
-        mv.receiveShadow = true
-        grupo.add(mv, new T.LineSegments(new T.EdgesGeometry(g, 40), contornoLinha))
+        mv.castShadow = !ocultas
+        mv.receiveShadow = !ocultas
+        alvo.add(mv)
+        arestas(g)
       }
       const c = centroDe(p.bacia.boca)
       rotulos.push({ txt: `cuba ${Math.round(alt)}`, x: c.x, y: c.y, z: z0 + alt + 30 })
@@ -330,9 +397,9 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
       const g = new T.ExtrudeGeometry(forma(cuba.contorno, []), { depth: cuba.prof, bevelEnabled: false, curveSegments: 40 })
       g.translate(0, 0, T0 - cuba.prof)
       const malha = new T.Mesh(g, matBacia)
-      malha.receiveShadow = true
-      grupo.add(malha)
-      grupo.add(new T.LineSegments(new T.EdgesGeometry(g, 40), contornoLinha))
+      malha.receiveShadow = !ocultas
+      alvo.add(malha)
+      arestas(g)
       profMax = Math.max(profMax, cuba.prof)
       const c = centroDe(cuba.contorno)
       rotulos.push({ txt: `cuba ${Math.round(cuba.prof)}`, x: c.x, y: c.y, z: T0 - cuba.prof + 40 })
@@ -352,17 +419,49 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
     for (const z of p.molhadas) {
       const g = new T.ShapeGeometry(forma(z.contorno, z.furos))
       g.translate(0, 0, p.espessura + 0.6)
-      grupo.add(
+      alvo.add(
         new T.Mesh(
           g,
-          new T.MeshBasicMaterial({ color: COR_MOLHADA, transparent: true, opacity: 0.5, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+          new T.MeshBasicMaterial({ color: COR_MOLHADA, transparent: true, opacity: 0.5, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, visible: !aramado }),
         ),
       )
+    }
+    // Profundidades e espessuras da peça, em mm
+    if (rotulosPeca < 6) {
+      rotulosPeca++
+      const rx = Math.min(...p.contorno.map((q) => q.x))
+      const ry = Math.max(...p.contorno.map((q) => q.y))
+      rotulos.push({ txt: `esp. ${Math.round(T0)}`, x: rx, y: ry, z: T0 + (p.z0 ?? 0) + 25 })
+    }
+    alvo = grupo
+  }
+
+  // Desenhos livres abertos: linha (altura 0) ou parede (altura > 0) a partir da elevação
+  const matTraco = new L.LineMaterial({ color: 0x1d4ed8, linewidth: 1.6, depthTest: !aramado })
+  linhasMat.push(matTraco)
+  for (const t of m.tracos) {
+    for (const q of t.pts) {
+      minX = Math.min(minX, q.x)
+      maxX = Math.max(maxX, q.x)
+      minY = Math.min(minY, q.y)
+      maxY = Math.max(maxY, q.y)
+    }
+    topoZ = Math.max(topoZ, t.z0 + t.altura)
+    if (t.altura > 0) {
+      loft([{ pts: t.pts, z: t.z0 }, { pts: t.pts, z: t.z0 + t.altura }], matPedraDupla, false)
+      rotulos.push({ txt: `h ${Math.round(t.altura)}`, x: t.pts[0].x, y: t.pts[0].y, z: t.z0 + t.altura + 25 })
+    } else {
+      const out: number[] = []
+      for (let i = 0; i + 1 < t.pts.length; i++) out.push(t.pts[i].x, t.pts[i].y, t.z0, t.pts[i + 1].x, t.pts[i + 1].y, t.z0)
+      if (out.length) {
+        const g = new L.LineSegmentsGeometry()
+        g.setPositions(out)
+        grupo.add(new L.LineSegments2(g, matTraco))
+      }
     }
   }
 
   // Nicho: laterais, topo, base e prateleiras em pé, e a parede ao fundo
-  const matParede = material({ color: 0xe2e8f0, roughness: 0.9, metalness: 0 })
   for (const c of m.caixas) {
     const g = new T.ExtrudeGeometry(forma([{ x: c.x0, y: c.y0 }, { x: c.x1, y: c.y0 }, { x: c.x1, y: c.y1 }, { x: c.x0, y: c.y1 }], []), {
       depth: c.z1 - c.z0,
@@ -370,6 +469,7 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
     })
     g.translate(0, 0, c.z0)
     solido(g, c.parede ? matParede : matPedra, !c.parede)
+    if (!c.parede) rotulos.push({ txt: `esp. ${Math.round(Math.min(c.x1 - c.x0, c.z1 - c.z0))}`, x: c.x0, y: c.y0, z: c.z1 + 20 })
     minX = Math.min(minX, c.x0)
     maxX = Math.max(maxX, c.x1)
     minY = Math.min(minY, c.y0)
@@ -414,12 +514,12 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
     }
   }
 
-  // Luzes: ambiente suave + sol com sombra + contraluz
+  // Luzes: ambiente suave + sol com sombra + contraluz (nas linhas ocultas e no aramado não precisam)
   cena.add(new T.HemisphereLight(0xffffff, 0xcbd5e1, 1.0))
   const sol = new T.DirectionalLight(0xffffff, 2.2)
   sol.position.set(centro.x - raio * 2, centro.y + raio * 4, centro.z + raio * 3)
   sol.target.position.copy(centro)
-  sol.castShadow = true
+  sol.castShadow = !ocultas
   sol.shadow.mapSize.set(2048, 2048)
   const sc = sol.shadow.camera
   sc.left = -raio * 3
@@ -439,18 +539,36 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
   piso.rotation.x = -Math.PI / 2
   piso.position.set(centro.x, caixa.min.y - raio * 0.04, centro.z)
   piso.receiveShadow = true
-  cena.add(piso)
+  if (!ocultas) cena.add(piso)
   const grade = new T.GridHelper(Math.ceil((raio * 6) / 500) * 500, Math.ceil((raio * 6) / 500) * 2, 0xcbd5e1, 0xe2e8f0)
   grade.position.set(centro.x, caixa.min.y - raio * 0.04 - 0.5, centro.z)
-  cena.add(grade)
+  if (!ocultas) cena.add(grade)
 
-  return { cena, centro, raio }
+  return { cena, linhas: linhasMat, centro, raio }
 }
 
-/** Câmera em perspectiva olhando a peça de cima, pela frente e pela direita. */
-export function posicionarCamera(T: Three, camera: THREE.PerspectiveCamera, c: Cena) {
+export type Vista = 'iso' | 'superior' | 'frontal' | 'direita' | 'esquerda'
+
+/** Direção (do centro para a câmera) de cada vista, no mundo 3D (Y é a altura; a frente da peça olha para +Z). */
+const DIRECAO: Record<Vista, [number, number, number]> = {
+  iso: [0.55, 0.7, 0.95],
+  superior: [0, 1, 0.03],
+  frontal: [0, 0.04, 1],
+  direita: [1, 0.04, 0],
+  esquerda: [-1, 0.04, 0],
+}
+
+/** Posiciona a câmera (perspectiva ou ortográfica) olhando o centro da peça, na vista pedida. */
+export function posicionarCamera(
+  T: Three,
+  camera: THREE.PerspectiveCamera | THREE.OrthographicCamera,
+  c: Cena,
+  vista: Vista = 'iso',
+) {
+  const [x, y, z] = DIRECAO[vista]
+  const len = Math.hypot(x, y, z)
   const d = c.raio * 2.7
-  camera.position.set(c.centro.x + d * 0.55, c.centro.y + d * 0.7, c.centro.z + d * 0.95)
+  camera.position.set(c.centro.x + (x / len) * d, c.centro.y + (y / len) * d, c.centro.z + (z / len) * d)
   camera.near = Math.max(1, c.raio / 50)
   camera.far = c.raio * 80
   camera.lookAt(c.centro)
@@ -459,8 +577,8 @@ export function posicionarCamera(T: Three, camera: THREE.PerspectiveCamera, c: C
 }
 
 /** Imagem PNG (data URL) da cena, ou null se o navegador não tiver WebGL. */
-export async function imagemDaCena(m: Modelo3D, w: number, h: number): Promise<string | null> {
-  const T = await import('three')
+export async function imagemDaCena(m: Modelo3D, w: number, h: number, estilo: Estilo = 'real'): Promise<string | null> {
+  const { T, L } = await carregar3d()
   if (typeof document === 'undefined') return null
   const canvas = document.createElement('canvas')
   canvas.width = w
@@ -474,7 +592,8 @@ export async function imagemDaCena(m: Modelo3D, w: number, h: number): Promise<s
   try {
     prepararRenderer(T, r)
     r.setSize(w, h, false)
-    const c = criarCena(T, m)
+    const c = criarCena(T, L, m, estilo)
+    ajustarLinhas(c, w, h, 1.4)
     const cam = new T.PerspectiveCamera(35, w / h)
     posicionarCamera(T, cam, c)
     r.render(c.cena, cam)

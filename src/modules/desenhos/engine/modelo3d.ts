@@ -1,6 +1,7 @@
 import type { Desenho, Entidade } from '../types'
 import { areaMm2, dentro, ehContorno, pontosDe, recortarNaCaixa } from '../exportar/pecas'
 import { limitesDe } from './selecao'
+import { pontosAproximados } from './arco'
 
 type P = { x: number; y: number }
 
@@ -23,6 +24,8 @@ export type Placa3D = {
   /** Bacia desenhada por linhas: de apoio (sobe acima da pedra) ou esculpida (desce na pedra) */
   bacia?: { tipo: 'apoio' | 'esculpida' | 'semi'; prof: number; boca: P[]; fundo: P[] | null; redonda: boolean }
   espessura: number
+  /** Elevação da base (mm); 0 para as peças do catálogo */
+  z0?: number
   saias: Saia[]
   /** Áreas molhadas já recortadas pelo contorno (com os furos que caem dentro delas) */
   molhadas: { contorno: P[]; furos: P[][] }[]
@@ -31,9 +34,12 @@ export type Placa3D = {
 /** Caixa de pedra (nicho): x e y da planta, z para cima, em mm. */
 export type Caixa3D = { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; parede?: boolean }
 
-export type Modelo3D = { placas: Placa3D[]; caixas: Caixa3D[]; material: string }
+/** Desenho livre aberto: linha (altura 0) ou parede (altura > 0), a partir da elevação z0. */
+export type Traco3D = { pts: P[]; fechado: boolean; z0: number; altura: number }
 
-export const temPecas3D = (m: Modelo3D) => m.placas.length > 0 || m.caixas.length > 0
+export type Modelo3D = { placas: Placa3D[]; caixas: Caixa3D[]; tracos: Traco3D[]; material: string }
+
+export const temPecas3D = (m: Modelo3D) => m.placas.length > 0 || m.caixas.length > 0 || m.tracos.length > 0
 
 /** Nicho em pé: o canto da vista frontal vira o canto da frente; o fundo (parede) fica atrás. */
 function caixasDoNicho(n: { L: number; H: number; e: number; D: number; t: number; n: number }, ax: number, ay: number): Caixa3D[] {
@@ -182,12 +188,15 @@ export function modeloDoDesenho(d: Desenho): Modelo3D {
     })
   }
 
-  const fechadas = soltas.filter(ehContorno)
+  // Desenhos livres: formas fechadas viram blocos (altura padrão 20 mm); um desenho fechado dentro de outro
+  // (e não mais alto) é um furo. Linhas, arcos e polilinhas abertas viram parede (com altura) ou linha.
+  const ehFechada = (e: Entidade) => ehContorno(e) || e.tipo === 'circulo'
+  const elev = (e: Entidade) => e.elev3d ?? 0
+  const fechadas = soltas.filter(ehFechada)
   for (const c of fechadas) {
-    if (fechadas.some((o) => o !== c && areaMm2(o) > areaMm2(c) && dentro(c, o))) continue
-    const furos = soltas
-      .filter((o) => o !== c && (o.tipo === 'circulo' || ehContorno(o)) && areaMm2(o) < areaMm2(c) && dentro(o, c))
-      .map(pontosDe)
+    const paiDe = (f: Entidade) => fechadas.find((o) => o !== f && areaMm2(o) > areaMm2(f) && dentro(f, o) && elev(f) <= elev(o) + 0.01)
+    if (paiDe(c)) continue
+    const furos = fechadas.filter((o) => o !== c && areaMm2(o) < areaMm2(c) && dentro(o, c) && elev(o) <= elev(c) + 0.01 && paiDe(o) === c).map(pontosDe)
     const cb = limitesDe(c)
     const zonas = zonasSoltas.filter((z) => {
       const b = limitesDe(z)
@@ -196,7 +205,17 @@ export function modeloDoDesenho(d: Desenho): Modelo3D {
       return mx >= cb.minX && mx <= cb.maxX && my >= cb.minY && my <= cb.maxY
     })
     const contorno = pontosDe(c)
-    placas.push({ nome: 'Peça avulsa', contorno, furos, cubas: [], borda: 0, bordaLados: 'ftde', espessura: ESPESSURA_PADRAO, saias: [], molhadas: molhadasDe(contorno, furos, zonas) })
+    const altura = c.altura3d ?? ESPESSURA_PADRAO
+    placas.push({ nome: 'Desenho livre', contorno, furos, cubas: [], borda: 0, bordaLados: 'ftde', espessura: altura, z0: elev(c), saias: [], molhadas: molhadasDe(contorno, furos, zonas) })
   }
-  return { placas, caixas, material: d.material ?? '' }
+
+  const tracos: Traco3D[] = []
+  for (const e of soltas) {
+    const z0 = elev(e)
+    const altura = e.altura3d ?? 0
+    if (e.tipo === 'linha') tracos.push({ pts: [e.inicio, e.fim], fechado: false, z0, altura })
+    else if (e.tipo === 'polilinha' && !e.fechada) tracos.push({ pts: e.pontos, fechado: false, z0, altura })
+    else if (e.tipo === 'arco') tracos.push({ pts: pontosAproximados(e, 48), fechado: false, z0, altura })
+  }
+  return { placas, caixas, tracos, material: d.material ?? '' }
 }

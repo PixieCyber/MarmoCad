@@ -211,6 +211,7 @@ export function Propriedades() {
   const selecionarPeca = useDesenhoStore((s) => s.selecionarPeca)
   const definirCriterio = useDesenhoStore((s) => s.definirCriterio)
   const alternarZona = useDesenhoStore((s) => s.alternarZonaMolhada)
+  const definir3d = useDesenhoStore((s) => s.definir3d)
 
   const [dx, setDx] = useState('0')
   const [dy, setDy] = useState('0')
@@ -269,6 +270,25 @@ export function Propriedades() {
       {unica?.tipo === 'polilinha' && <CamposPolilinha e={unica} salvar={salvar} />}
       {unica?.tipo === 'arco' && <CamposArco e={unica} salvar={salvar} />}
       {unica?.tipo === 'cota' && <CamposCota e={unica} salvar={salvar} />}
+
+      {sel.some((e) => e.tipo !== 'cota' && !e.peca) && (
+        <div className="flex flex-col gap-2 border-t border-slate-200 pt-3">
+          <span className="text-xs font-semibold text-slate-500">3D (Ver em 3D)</span>
+          <Campo
+            rotulo="Altura"
+            valor={sel.find((e) => e.tipo !== 'cota' && !e.peca)?.altura3d ?? 0}
+            onConfirmar={(n) => definir3d(selecao, { altura: Math.max(0, n) })}
+          />
+          <Campo
+            rotulo="Elevação"
+            valor={sel.find((e) => e.tipo !== 'cota' && !e.peca)?.elev3d ?? 0}
+            onConfirmar={(n) => definir3d(selecao, { elev: n })}
+          />
+          <span className="text-[11px] text-slate-400">
+            Retângulo, círculo e polígono fechado viram bloco (sem altura: 20 mm). Linha, arco e polilinha aberta com altura viram parede.
+          </span>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2 border-t border-slate-200 pt-3">
         <span className="text-xs font-semibold text-slate-500">Mover por</span>

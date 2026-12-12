@@ -82,6 +82,8 @@ type Estado = {
   definirEscala: (escala: number) => void
   definirFolha: (folha: Folha) => void
   cotarSelecao: () => void
+  /** Define a altura da extrusão e a elevação 3D dos objetos (só os desenhos livres). */
+  definir3d: (ids: string[], v: { altura?: number; elev?: number }) => void
   alternarPainelPecas: () => void
   enquadrarTudo: () => void
   abrirDesenho: (d: Desenho) => void
@@ -355,6 +357,23 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     definirFolha: (folha) => set((s) => ({ desenho: { ...s.desenho, folha } })),
 
     /** Cria cotas automáticas para os objetos selecionados (linha, retângulo, polilinha, círculo). */
+    definir3d: (ids, v) =>
+      mutar((l) =>
+        l.map((e) => {
+          if (!ids.includes(e.id) || e.tipo === 'cota' || e.peca) return e
+          const n = { ...e }
+          if (v.altura !== undefined) {
+            if (v.altura > 0) n.altura3d = v.altura
+            else delete n.altura3d
+          }
+          if (v.elev !== undefined) {
+            if (v.elev !== 0) n.elev3d = v.elev
+            else delete n.elev3d
+          }
+          return n
+        }),
+      ),
+
     cotarSelecao: () => {
       const s = get()
       const alvos = s.desenho.entidades.filter((e) => s.selecao.includes(e.id))

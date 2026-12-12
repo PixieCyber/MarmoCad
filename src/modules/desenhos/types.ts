@@ -38,6 +38,9 @@ type Base = {
   zona?: 'molhada'
   /** Linha ou arco que desenha a boca (ou o fundo) de uma cuba, para o 3D montar a bacia */
   cuba?: 'boca' | 'fundo'
+  /** Desenho livre em 3D: altura da extrusão (mm) e elevação da base (mm). Sem altura, as formas fechadas valem 20 mm. */
+  altura3d?: number
+  elev3d?: number
 }
 
 export type Linha = Base & {
