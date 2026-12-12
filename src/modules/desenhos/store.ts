@@ -589,7 +589,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
       const novas: Entidade[] = s.areaTransferencia.map((e) => {
         let peca = e.peca
         if (peca) {
-          if (!grupos.has(peca.id)) grupos.set(peca.id, { id: crypto.randomUUID(), nome: peca.nome })
+          if (!grupos.has(peca.id)) grupos.set(peca.id, { ...peca, id: crypto.randomUUID() }) // leva junto critério, saia, borda e dados do 3D
           peca = grupos.get(peca.id)
         }
         return { ...transladar(e, DESLOCAMENTO_COLAR, -DESLOCAMENTO_COLAR), id: crypto.randomUUID(), peca }

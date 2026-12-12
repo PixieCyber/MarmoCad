@@ -1,5 +1,5 @@
 import type { Desenho, Entidade, Retangulo, Polilinha } from '../types'
-import { areaComSinal } from '../engine/geometry'
+import { areaComSinal, distPontoSegmento } from '../engine/geometry'
 import { limitesDe } from '../engine/selecao'
 
 export type ItemPeca = {
@@ -105,11 +105,49 @@ function molhadaMm2(contorno: Entidade, recortes: Entidade[], zonas: Entidade[])
   return Math.max(0, total)
 }
 
+/** Ponto dentro (ou sobre o contorno) de um polígono, por contagem de cruzamentos. */
+function pontoNoPoligono(p: P, poly: P[]): boolean {
+  let dentroDe = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]
+    const b = poly[j]
+    if (distPontoSegmento(p, a, b) <= 0.01) return true
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) dentroDe = !dentroDe
+  }
+  return dentroDe
+}
+
+/** Os segmentos se cruzam de fato (não só se encostam nas pontas)? */
+function cruzam(a: P, b: P, c: P, d: P): boolean {
+  const o = (p: P, q: P, r: P) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+  const e = 0.01
+  const o1 = o(a, b, c)
+  const o2 = o(a, b, d)
+  const o3 = o(c, d, a)
+  const o4 = o(c, d, b)
+  return ((o1 > e && o2 < -e) || (o1 < -e && o2 > e)) && ((o3 > e && o4 < -e) || (o3 < -e && o4 > e))
+}
+
+/**
+ * O objeto `e` está dentro do contorno `c`? Para retângulo basta a caixa; para polígono (L, U...)
+ * confere os vértices e os lados, para que uma peça solta no vão do L não conte como furo.
+ */
 export const dentro = (e: Entidade, c: Entidade): boolean => {
   const a = limitesDe(e)
   const b = limitesDe(c)
   const t = 0.01
-  return a.minX >= b.minX - t && a.maxX <= b.maxX + t && a.minY >= b.minY - t && a.maxY <= b.maxY + t
+  if (!(a.minX >= b.minX - t && a.maxX <= b.maxX + t && a.minY >= b.minY - t && a.maxY <= b.maxY + t)) return false
+  const filho = pontosDe(e)
+  if (c.tipo === 'circulo') return filho.every((q) => Math.hypot(q.x - c.centro.x, q.y - c.centro.y) <= c.raio + t)
+  if (c.tipo !== 'polilinha') return true
+  const pai = pontosDe(c)
+  if (!filho.every((q) => pontoNoPoligono(q, pai))) return false
+  for (let i = 0; i < filho.length; i++) {
+    const f1 = filho[i]
+    const f2 = filho[(i + 1) % filho.length]
+    for (let k = 0; k < pai.length; k++) if (cruzam(f1, f2, pai[k], pai[(k + 1) % pai.length])) return false
+  }
+  return true
 }
 
 /**
@@ -148,7 +186,8 @@ export function listaDePecas(d: Desenho): ListaPecas {
     brutas.push({ nome: g.nome, contorno: principal, recortes, zonas, criterio: g.criterio, acabamento: g.acabamento })
   }
 
-  const fechadasSoltas = soltas.filter((e) => ehContorno(e))
+  // Círculo solto (tampo redondo, por exemplo) também é uma peça, desde que não seja recorte de outra
+  const fechadasSoltas = soltas.filter((e) => ehContorno(e) || e.tipo === 'circulo')
   const ehRecorteSolto = new Set<Entidade>()
   for (const c of soltas.filter((e) => e.tipo === 'circulo' || ehContorno(e))) {
     const pai = fechadasSoltas.find((o) => o !== c && areaMm2(o) > areaMm2(c) && dentro(c, o))
@@ -165,7 +204,7 @@ export function listaDePecas(d: Desenho): ListaPecas {
       const cb = limitesDe(c)
       return m.x >= cb.minX && m.x <= cb.maxX && m.y >= cb.minY && m.y <= cb.maxY
     })
-    brutas.push({ nome: c.tipo === 'retangulo' ? 'Peça avulsa (retângulo)' : 'Peça avulsa (polígono)', contorno: c, recortes, zonas, criterio: [], acabamento: '' })
+    brutas.push({ nome: c.tipo === 'retangulo' ? 'Peça avulsa (retângulo)' : c.tipo === 'circulo' ? 'Peça avulsa (círculo)' : 'Peça avulsa (polígono)', contorno: c, recortes, zonas, criterio: [], acabamento: '' })
   }
 
   const mapa = new Map<string, ItemPeca>()

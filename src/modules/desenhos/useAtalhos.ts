@@ -14,7 +14,7 @@ export function useAtalhos() {
       }
 
       const alvo = e.target as HTMLElement | null
-      if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.isContentEditable)) return
+      if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'SELECT' || alvo.tagName === 'TEXTAREA' || alvo.isContentEditable)) return
 
       const s = useDesenhoStore.getState()
       if (s.modal) return // janela aberta: o editor não reage ao teclado
