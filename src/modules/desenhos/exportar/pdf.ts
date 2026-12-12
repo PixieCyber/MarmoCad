@@ -51,7 +51,7 @@ export async function gerarPdf(d: Desenho, tam: TamanhoFolha): Promise<Blob> {
   if (temPecas3D(modelo)) {
     try {
       const { imagemDaCena } = await import('../engine/cena3d')
-      const img = await imagemDaCena(modelo, 1600, 1000)
+      const img = await imagemDaCena(modelo, 2400, 1500)
       if (img) {
         pdf.addPage(tam.toLowerCase(), 'landscape')
         pdf.setFont('helvetica', 'bold')
