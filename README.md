@@ -2,7 +2,7 @@
 
 Editor de desenhos técnicos 2D para marmorarias, direto no navegador. Estilo CAD: escala, réguas, grade, snap e cotas. Pensado para ser fácil e intuitivo, e para virar um módulo do MarmorePro.
 
-> Status: em desenvolvimento (Sprint 0)
+> Status: em desenvolvimento (Sprint 1 concluída)
 
 ## Objetivo
 
@@ -65,10 +65,10 @@ Cada sprint termina com algo funcionando e publicado na Vercel.
 Entrega: site no ar com tela inicial.
 
 ### Sprint 1: Modelo e viewport
-- [ ] `types.ts` com `Desenho` e `Entidade`
-- [ ] `viewport.ts` (mundo <-> tela, zoom, pan)
-- [ ] Canvas SVG com grade
-- [ ] Réguas horizontal e vertical em mm
+- [x] `types.ts` com `Desenho` e `Entidade`
+- [x] `viewport.ts` (mundo <-> tela, zoom, pan)
+- [x] Canvas SVG com grade
+- [x] Réguas horizontal e vertical em mm
 
 Entrega: área de desenho com zoom, pan, grade e réguas.
 
