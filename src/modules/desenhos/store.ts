@@ -394,7 +394,17 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
       // Sem "inserir com cotas", as cotas que a própria peça traz (corte, por exemplo) também ficam de fora
       const itens = cotar ? todos : todos.filter((i) => i.e.tipo !== 'cota')
       if (itens.length === 0) return
-      const grupo: GrupoPeca = { id: crypto.randomUUID(), nome }
+      // Um grupo para a peça e um para cada peça separada que ela traz (saia, espelho...)
+      const grupos = new Map<string, GrupoPeca>()
+      const grupoDe = (sub?: string): GrupoPeca => {
+        const chave = sub ?? ''
+        let g = grupos.get(chave)
+        if (!g) {
+          g = { id: crypto.randomUUID(), nome: sub ? `${nome} - ${sub}` : nome }
+          grupos.set(chave, g)
+        }
+        return g
+      }
 
       // Tamanho total da peça
       const lim = itens.map((i) => limitesDe(i.e))
@@ -422,13 +432,15 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
       const novas: Entidade[] = itens.map((i) => ({
         ...transladar(i.e, dx, dy),
         id: crypto.randomUUID(),
-        peca: grupo,
+        peca: grupoDe(i.grupo),
       }))
       const cotas = cotar
-        ? cotasAutomaticas(
-            novas.filter((_, i) => itens[i].cotar),
-            s.desenho.escala,
-          ).map((c) => ({ ...c, peca: grupo }))
+        ? [...grupos.values()].flatMap((g) =>
+            cotasAutomaticas(
+              novas.filter((n, i) => itens[i].cotar && n.peca === g),
+              s.desenho.escala,
+            ).map((c) => ({ ...c, peca: g })),
+          )
         : []
 
       mutar((l) => [...l, ...novas, ...cotas])
