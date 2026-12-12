@@ -98,6 +98,9 @@ function primitivasMundo(entidades: Entidade[], escala: number): Prim[] {
         })
         break
       }
+      case 'texto':
+        if (e.texto.trim()) out.push({ t: 'texto', p: e.pos, txt: e.texto, h: e.altura, align: 'left', angulo: e.angulo ?? 0, cor: COR_PECA })
+        break
     }
   }
   return out
@@ -118,11 +121,12 @@ function pontosDe(p: Prim): Ponto[] {
       // estimativa da caixa do texto (largura média de 0,55 da altura por caractere)
       const w = p.txt.length * p.h * 0.55
       const r = ((p.angulo ?? 0) * Math.PI) / 180
-      const dx = (Math.cos(r) * w) / 2
-      const dy = (Math.sin(r) * w) / 2
+      const f = p.align === 'left' ? 0 : p.align === 'right' ? 1 : 0.5
+      const ax = Math.cos(r) * w
+      const ay = Math.sin(r) * w
       return [
-        { x: p.p.x - dx, y: p.p.y - dy },
-        { x: p.p.x + dx, y: p.p.y + dy },
+        { x: p.p.x - ax * f, y: p.p.y - ay * f },
+        { x: p.p.x + ax * (1 - f), y: p.p.y + ay * (1 - f) },
       ]
     }
   }

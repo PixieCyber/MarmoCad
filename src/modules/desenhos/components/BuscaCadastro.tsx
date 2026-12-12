@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 
 export type ItemBusca = { id: string; rotulo: string; sub?: string }
 
@@ -19,13 +19,15 @@ export function BuscaCadastro({ rotulo, placeholder, itens, valorId, aoEscolher,
   const idLista = useId()
   const escolhido = itens.find((i) => i.id === valorId)
   const [consulta, setConsulta] = useState(escolhido?.rotulo ?? '')
+  const [escolhaAnterior, setEscolhaAnterior] = useState(escolhido?.rotulo)
   const [aberto, setAberto] = useState(false)
   const [ativo, setAtivo] = useState(0)
 
   // quando a escolha muda por fora (ex.: desvincular), o texto acompanha
-  useEffect(() => {
+  if (escolhaAnterior !== escolhido?.rotulo) {
+    setEscolhaAnterior(escolhido?.rotulo)
     setConsulta(escolhido?.rotulo ?? '')
-  }, [escolhido?.rotulo, valorId])
+  }
 
   const lista = useMemo(() => {
     const q = normalizar(consulta.trim())

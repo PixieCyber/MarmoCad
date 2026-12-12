@@ -60,6 +60,23 @@ export function Forma({ e, v, k, cor }: FormaProps) {
       // anti-horário no desenho (Y para cima) = sweep 0 no SVG
       return <path d={`M${a.x} ${a.y}A${r} ${r} 0 ${grande} 0 ${b.x} ${b.y}`} fill="none" />
     }
+    case 'texto': {
+      const t = T(e.pos)
+      const h = Math.max(e.altura, 3.2 / v.zoom) * v.zoom
+      return (
+        <text
+          x={t.x}
+          y={t.y}
+          fontSize={h}
+          fill={cor === '#0f766e' ? '#0f172a' : cor}
+          stroke="none"
+          fontFamily="ui-sans-serif, system-ui, sans-serif"
+          transform={e.angulo ? `rotate(${-e.angulo} ${t.x} ${t.y})` : undefined}
+        >
+          {e.texto}
+        </text>
+      )
+    }
     case 'cota': {
       const g = geometriaCota(e, k)
       const seg = (p: [Ponto, Ponto], chave: string) => {

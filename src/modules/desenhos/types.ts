@@ -87,7 +87,20 @@ export type Cota = Base & {
   offset: number
 }
 
-export type Entidade = Linha | Retangulo | Circulo | Polilinha | Arco | Cota
+/**
+ * Texto de anotação (título de vista, observação). `pos` é o canto inferior esquerdo da linha de base;
+ * `altura` é a altura das letras em mm do desenho (3,5 mm no papel = 3,5 × escala).
+ */
+export type Texto = Base & {
+  tipo: 'texto'
+  pos: Ponto
+  texto: string
+  altura: number
+  /** Giro em graus, anti-horário */
+  angulo?: number
+}
+
+export type Entidade = Linha | Retangulo | Circulo | Polilinha | Arco | Cota | Texto
 
 export type Folha = 'nenhuma' | 'A4' | 'A3'
 

@@ -90,3 +90,39 @@ export function areaComSinal(pontos: Ponto[]): number {
   }
   return soma / 2
 }
+
+/** Ponto dentro (ou sobre o contorno) de um polígono, por contagem de cruzamentos. */
+export function pontoNoPoligono(p: Ponto, poly: Ponto[]): boolean {
+  let dentroDe = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]
+    const b = poly[j]
+    if (distPontoSegmento(p, a, b) <= 0.01) return true
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) dentroDe = !dentroDe
+  }
+  return dentroDe
+}
+
+
+/** O polígono tem lados que se cruzam (gravata, "8")? Lados vizinhos não contam. */
+export function poligonoCruzado(pts: Ponto[]): boolean {
+  const n = pts.length
+  if (n < 4) return false
+  const o = (a: Ponto, b: Ponto, c: Ponto) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+  const e = 1e-6
+  for (let i = 0; i < n; i++) {
+    const a = pts[i]
+    const b = pts[(i + 1) % n]
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue
+      const c = pts[j]
+      const d = pts[(j + 1) % n]
+      const o1 = o(a, b, c)
+      const o2 = o(a, b, d)
+      const o3 = o(c, d, a)
+      const o4 = o(c, d, b)
+      if (((o1 > e && o2 < -e) || (o1 < -e && o2 > e)) && ((o3 > e && o4 < -e) || (o3 < -e && o4 > e))) return true
+    }
+  }
+  return false
+}

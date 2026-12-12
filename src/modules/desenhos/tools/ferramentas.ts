@@ -12,6 +12,13 @@ export type FerramentaId =
   | 'circulo'
   | 'arco'
   | 'cota'
+  | 'texto'
+  | 'mover'
+  | 'girar'
+  | 'espelhar'
+  | 'deslocar'
+  | 'aparar'
+  | 'arredondar'
 
 /** Ferramentas que precisam de vários cliques (polilinha, arco, cota). */
 export type Multi = {
@@ -46,6 +53,12 @@ export type Ferramenta = {
   /** Texto da medida mostrada junto ao mouse */
   rotuloMedida: (a: Ponto, b: Ponto) => string
   multi?: Multi
+  /** Comando de edição (mover, girar, espelhar, deslocar, aparar, arredondar): a lógica fica no store */
+  edicao?: boolean
+  /** O comando aceita números digitados mesmo antes do primeiro clique (distância, raio) */
+  digita?: boolean
+  /** Precisa de objetos selecionados (se não há, o clique escolhe um) */
+  usaSelecao?: boolean
 }
 
 const MIN = 0.01
@@ -78,7 +91,7 @@ const semDoisPontos = {
 }
 
 /** Comprimento digitado na direção do mouse (ou "dx x dy"), a partir de `a`. */
-function pontoPorComprimento(a: Ponto, ref: Ponto, texto: string): Ponto | null {
+export function pontoPorComprimento(a: Ponto, ref: Ponto, texto: string): Ponto | null {
   const { numeros } = lerNumeros(texto)
   if (numeros.length >= 2) return { x: a.x + numeros[0], y: a.y + numeros[1] }
   if (numeros.length === 1) {
@@ -298,7 +311,94 @@ const cota: Ferramenta = {
   },
 }
 
+const edicaoBase = { ...semDoisPontos, desenha: true, edicao: true }
+
+const texto: Ferramenta = {
+  ...edicaoBase,
+  id: 'texto',
+  rotulo: 'Texto',
+  atalho: 'X',
+  dica: () => 'Clique onde o texto começa, digite e aperte Enter. Esc cancela.',
+}
+
+const mover: Ferramenta = {
+  ...edicaoBase,
+  id: 'mover',
+  rotulo: 'Mover com ponto-base',
+  atalho: 'B',
+  usaSelecao: true,
+  dica: (passo) =>
+    passo === 0
+      ? 'Clique no ponto-base (de onde pegar). Sem nada selecionado, o clique escolhe o objeto.'
+      : 'Clique onde o ponto-base vai ficar, ou digite a distância (ex.: 500 ou 500x200) e Enter.',
+}
+
+const girar: Ferramenta = {
+  ...edicaoBase,
+  id: 'girar',
+  rotulo: 'Girar',
+  atalho: 'G',
+  usaSelecao: true,
+  dica: (passo) =>
+    passo === 0
+      ? 'Clique no centro do giro. Sem nada selecionado, o clique escolhe o objeto.'
+      : passo === 1
+        ? 'Digite o ângulo em graus e Enter (ex.: 90 ou -45), ou clique para marcar a direção de referência.'
+        : 'Clique na nova direção (ou digite o ângulo e Enter).',
+}
+
+const espelhar: Ferramenta = {
+  ...edicaoBase,
+  id: 'espelhar',
+  rotulo: 'Espelhar (cria cópia)',
+  atalho: 'E',
+  usaSelecao: true,
+  dica: (passo) =>
+    passo === 0
+      ? 'Clique no 1º ponto do eixo do espelho. Sem nada selecionado, o clique escolhe o objeto.'
+      : 'Clique no 2º ponto do eixo. O espelhado é uma cópia; apague o original se não quiser.',
+}
+
+const deslocar: Ferramenta = {
+  ...edicaoBase,
+  id: 'deslocar',
+  rotulo: 'Deslocar (paralela)',
+  atalho: 'O',
+  digita: true,
+  dica: (passo) =>
+    passo === 0
+      ? 'Digite a distância e Enter (ou deixe vazio) e clique no objeto a copiar.'
+      : 'Clique do lado onde a cópia fica (com distância digitada) ou no ponto por onde ela passa.',
+}
+
+const aparar: Ferramenta = {
+  ...edicaoBase,
+  id: 'aparar',
+  rotulo: 'Aparar',
+  atalho: 'T',
+  dica: () => 'Clique no trecho que sobra a mais: ele é cortado até o cruzamento mais próximo. Retângulo e polilinha viram linhas.',
+}
+
+const arredondar: Ferramenta = {
+  ...edicaoBase,
+  id: 'arredondar',
+  rotulo: 'Arredondar canto',
+  atalho: 'F',
+  digita: true,
+  dica: (passo) =>
+    passo === 0
+      ? 'Digite o raio e Enter, depois clique perto do canto de um retângulo/polígono, ou na 1ª de duas linhas.'
+      : 'Clique na 2ª linha. O raio 0 só encontra as duas no canto.',
+}
+
 export const FERRAMENTAS: Record<FerramentaId, Ferramenta> = {
+  texto,
+  mover,
+  girar,
+  espelhar,
+  deslocar,
+  aparar,
+  arredondar,
   selecionar,
   mao,
   linha,
@@ -316,5 +416,12 @@ export const LISTA_FERRAMENTAS: Ferramenta[] = [
   circulo,
   arco,
   cota,
+  texto,
+  mover,
+  girar,
+  espelhar,
+  deslocar,
+  aparar,
+  arredondar,
   mao,
 ]

@@ -12,6 +12,11 @@ const botaoP = 'rounded border border-slate-300 bg-white px-2.5 py-1 text-xs hov
 /** Dados do projeto: vêm do cadastro da marmoraria quando há um, e continuam editáveis à mão. */
 export function ModalDados() {
   const aberto = useDesenhoStore((s) => s.modal === 'dados')
+  return aberto ? <ConteudoDados /> : null
+}
+
+function ConteudoDados() {
+  const aberto = true as boolean
   const d = useDesenhoStore((s) => s.desenho)
   const atualizar = useDesenhoStore((s) => s.atualizarDados)
   const abrirModal = useDesenhoStore((s) => s.abrirModal)
@@ -25,12 +30,8 @@ export function ModalDados() {
 
   // clientes (e nome da marmoraria, se o campo estiver vazio) ao abrir
   useEffect(() => {
-    if (!aberto || !fonte) {
-      setClientes([])
-      return
-    }
+    if (!fonte) return
     let vivo = true
-    setErro('')
     fonte
       .listarClientes()
       .then((l) => vivo && setClientes(l))
@@ -47,10 +48,7 @@ export function ModalDados() {
 
   // orçamentos do cliente escolhido (ou todos, se nenhum)
   useEffect(() => {
-    if (!aberto || !fonte) {
-      setOrcamentos([])
-      return
-    }
+    if (!fonte) return
     let vivo = true
     fonte
       .listarOrcamentos(d.clienteId || undefined)
@@ -61,7 +59,6 @@ export function ModalDados() {
     }
   }, [aberto, fonte, d.clienteId])
 
-  if (!aberto) return null
 
   const nomeDoCliente = (id?: string) => clientes.find((c) => c.id === id)?.nome
 

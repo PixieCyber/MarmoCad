@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useDesenhoStore } from './store'
 import { salvarAgora } from './persistencia/autosave'
+import { FERRAMENTAS } from './tools/ferramentas'
 
 /** Atalhos de teclado do editor. */
 export function useAtalhos() {
@@ -58,8 +59,9 @@ export function useAtalhos() {
         return s.alternarSnap()
       }
 
+      const digita = s.inicio || FERRAMENTAS[s.ferramenta].digita
       // Enquanto desenha, as teclas digitam a medida
-      if (s.inicio) {
+      if (digita) {
         if (e.key === 'Backspace') {
           e.preventDefault()
           return s.apagarChar()
@@ -68,11 +70,11 @@ export function useAtalhos() {
           e.preventDefault()
           return s.fecharPolilinha()
         }
-        if (/^[0-9.,xXdD;-]$/.test(e.key)) {
+        if (/^[0-9.,xXdD;-]$/.test(e.key) && (s.inicio || /^[0-9.,]$/.test(e.key))) {
           e.preventDefault()
           return s.digitar(e.key.toLowerCase())
         }
-        return
+        if (s.inicio) return
       }
 
       // Com objetos selecionados: Delete apaga e as setas movem (Shift = passo maior)
@@ -98,6 +100,14 @@ export function useAtalhos() {
       else if (k === 'a') s.selecionarFerramenta('arco')
       else if (k === 'd') s.selecionarFerramenta('cota')
       else if (k === 'm') s.selecionarFerramenta('mao')
+      else if (k === 'x') s.selecionarFerramenta('texto')
+      else if (k === 'b') s.selecionarFerramenta('mover')
+      else if (k === 'g') s.selecionarFerramenta('girar')
+      else if (k === 'e') s.selecionarFerramenta('espelhar')
+      else if (k === 'o') s.selecionarFerramenta('deslocar')
+      else if (k === 't') s.selecionarFerramenta('aparar')
+      else if (k === 'f') s.selecionarFerramenta('arredondar')
+      else if (k === 'j') s.juntarLinhas()
     }
     window.addEventListener('keydown', aoTeclar)
     return () => window.removeEventListener('keydown', aoTeclar)

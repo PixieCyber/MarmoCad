@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { novoDesenho, type Desenho, type Entidade, type Folha, type GrupoPeca, type Polilinha, type Ponto } from './types'
+import { novoDesenho, type Desenho, type Entidade, type Folha, type GrupoPeca, type Polilinha, type Ponto, type Texto } from './types'
 import { ZOOM_MAX, ZOOM_MIN, mover, telaParaMundo, zoomNoPonto, type Viewport } from './engine/viewport'
 import { calcularSnap, type TipoSnap } from './engine/snap'
 import { caixaDe, distancia, ortogonalizar } from './engine/geometry'
@@ -9,6 +9,14 @@ import { passosDaGrade } from './engine/grade'
 import type { ItemGerado } from './pecas/catalogo'
 import { dentroDaCaixa, entidadeNoPonto, tocaCaixa, transladar } from './engine/selecao'
 import { FERRAMENTAS, type FerramentaId } from './tools/ferramentas'
+import { acompanharCotas, acompanharEdicao, transformarEntidade, transformarPeca, type Transf } from './engine/transformar'
+import { transformacaoAtual, anguloDigitado } from './tools/edicao'
+import { juntar } from './engine/juntar'
+import { duplicatasExatas } from './engine/duplicadas'
+import { deslocarEntidade } from './engine/offset'
+import { aparar } from './engine/aparar'
+import { arredondarLinhas, arredondarVertice } from './engine/filete'
+import { distanciaAoObjeto } from './engine/selecao'
 
 type Caixa = { a: Ponto; b: Ponto; soma: boolean }
 type Arrasto = { base: Ponto; delta: Ponto }
@@ -63,6 +71,17 @@ type Estado = {
 
   painelPecas: boolean
 
+  /** Objeto já escolhido num comando de dois passos (deslocar, arredondar) */
+  alvoId: string | null
+  /** Raio do arredondamento de cantos (mm) */
+  raioFilete: number
+  /** Distância fixa do comando Deslocar (null = a cópia passa pelo ponto clicado) */
+  distDeslocar: number | null
+  /** Mensagem curta mostrada no rodapé (some sozinha) */
+  aviso: string
+  /** Onde o próximo texto será colocado (aguardando digitar) */
+  textoNovo: Ponto | null
+
   definirTamanho: (w: number, h: number) => void
   panear: (dx: number, dy: number) => void
   zoomEm: (pontoTela: Ponto, fator: number) => void
@@ -85,6 +104,12 @@ type Estado = {
   /** Define a altura da extrusão e a elevação 3D dos objetos (só os desenhos livres). */
   definir3d: (ids: string[], v: { altura?: number; elev?: number }) => void
   alternarPainelPecas: () => void
+  /** Junta linhas, arcos e polilinhas abertas que se encostam em contornos (fechados, se voltarem ao início). */
+  juntarLinhas: () => void
+  /** Apaga os objetos que estão exatamente um em cima do outro. */
+  removerDuplicadas: () => void
+  confirmarTexto: (valor: string) => void
+  cancelarTexto: () => void
   enquadrarTudo: () => void
   abrirDesenho: (d: Desenho) => void
   novoProjeto: () => void
@@ -166,7 +191,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     set({ inicio: ent && ferr.encadeia ? fim : null, medida: '' })
   }
 
-  const limpar = { rascunho: [] as Ponto[], inicio: null, medida: '' }
+  const limpar = { rascunho: [] as Ponto[], inicio: null, medida: '', alvoId: null as string | null }
 
   /** Termina a polilinha em andamento (aberta ou fechada). */
   function finalizarPolilinha(fechada: boolean) {
@@ -205,6 +230,225 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     set(limpar)
   }
 
+  // ---------------------------------------------------------------- comandos de edição
+
+  let temporizadorAviso: ReturnType<typeof setTimeout> | undefined
+  function avisar(msg: string) {
+    set({ aviso: msg })
+    clearTimeout(temporizadorAviso)
+    temporizadorAviso = setTimeout(() => set({ aviso: '' }), 6000)
+  }
+
+  const num = (t: string): number | null => {
+    const n = parseFloat(t.replace(',', '.'))
+    return Number.isFinite(n) ? n : null
+  }
+
+  /** Objeto sob o mouse (entre os que passam no filtro). */
+  function objetoSob(filtro: (e: Entidade) => boolean = () => true): Entidade | null {
+    const s = get()
+    const p = s.cursor ?? s.atual
+    if (!p) return null
+    const lista = s.desenho.entidades.filter(filtro)
+    const id = entidadeNoPonto(p, lista, TOLERANCIA_PX / s.viewport.zoom)
+    return lista.find((e) => e.id === id) ?? null
+  }
+
+  /** Aplica mover/girar (troca os objetos) ou espelhar (cria cópias). As cotas coladas acompanham. */
+  function aplicarTransformacao(t: Transf, copiar: boolean) {
+    const s = get()
+    const ids = new Set(s.selecao)
+    const antes = s.desenho.entidades.filter((e) => ids.has(e.id))
+    if (antes.length === 0) return
+    const grupos = new Map<string, GrupoPeca>()
+    const grupoNovo = (g: GrupoPeca): GrupoPeca => {
+      let n = grupos.get(g.id)
+      if (!n) {
+        n = copiar ? { ...transformarPeca(g, t), id: crypto.randomUUID() } : transformarPeca(g, t)
+        grupos.set(g.id, n)
+      }
+      return n
+    }
+    const moverUma = (e: Entidade): Entidade => {
+      const novo = transformarEntidade(e, t)
+      return novo.peca ? { ...novo, peca: grupoNovo(novo.peca) } : novo
+    }
+    if (copiar) {
+      const copias = antes.map((e) => ({ ...moverUma(e), id: crypto.randomUUID() }) as Entidade)
+      mutar((l) => [...l, ...copias])
+      set({ selecao: copias.map((e) => e.id) })
+    } else {
+      mutar((l) =>
+        acompanharCotas(
+          l.map((e) => (ids.has(e.id) ? moverUma(e) : e)),
+          antes,
+          t,
+          ids,
+        ),
+      )
+    }
+  }
+
+  /** Move os objetos; cotas coladas neles acompanham. */
+  function moverComCotas(ids: string[], dx: number, dy: number) {
+    const s = get()
+    const sel = new Set(ids)
+    const antes = s.desenho.entidades.filter((e) => sel.has(e.id))
+    const t = { pt: (p: Ponto) => ({ x: p.x + dx, y: p.y + dy }), giro: 0 }
+    mutar((l) =>
+      acompanharCotas(
+        l.map((e) => (sel.has(e.id) ? transladar(e, dx, dy) : e)),
+        antes,
+        t,
+        sel,
+      ),
+    )
+  }
+
+  const terminarEdicao = () => set({ ...limpar, ferramenta: 'selecionar', hover: null })
+
+  function clicarEdicao() {
+    const s = get()
+    const p = s.atual
+    if (!p) return
+    const id = s.ferramenta
+    const ferr = FERRAMENTAS[id]
+
+    if (id === 'texto') return set({ textoNovo: p })
+
+    // Comandos que agem na seleção: sem nada selecionado, o clique escolhe o objeto
+    if (ferr.usaSelecao && s.selecao.length === 0) {
+      const e = objetoSob()
+      if (e) set({ selecao: [e.id] })
+      else avisar('Clique num objeto para escolher o que será alterado.')
+      return
+    }
+
+    if (id === 'mover') {
+      if (s.rascunho.length === 0) return set({ rascunho: [p], inicio: p, medida: '' })
+      const t = transformacaoAtual('mover', s.rascunho, p, '')
+      if (t) aplicarTransformacao(t, false)
+      return terminarEdicao()
+    }
+
+    if (id === 'girar') {
+      if (s.rascunho.length === 0) return set({ rascunho: [p], inicio: p, medida: '' })
+      if (s.rascunho.length === 1) return set({ rascunho: [...s.rascunho, p], inicio: p, medida: '' })
+      const t = transformacaoAtual('girar', s.rascunho, p, '')
+      if (t) aplicarTransformacao(t, false)
+      return terminarEdicao()
+    }
+
+    if (id === 'espelhar') {
+      if (s.rascunho.length === 0) return set({ rascunho: [p], inicio: p, medida: '' })
+      const t = transformacaoAtual('espelhar', s.rascunho, p, '')
+      if (t) aplicarTransformacao(t, true)
+      else avisar('Os dois pontos do eixo precisam ser diferentes.')
+      return terminarEdicao()
+    }
+
+    if (id === 'deslocar') {
+      const cursor = s.cursor ?? p
+      if (!s.alvoId) {
+        const e = objetoSob((o) => ['linha', 'retangulo', 'circulo', 'polilinha', 'arco'].includes(o.tipo))
+        if (!e) return avisar('Clique sobre uma linha, arco, círculo, retângulo ou polilinha.')
+        return set({ alvoId: e.id, rascunho: [cursor], inicio: cursor, medida: '' })
+      }
+      const alvo = s.desenho.entidades.find((e) => e.id === s.alvoId)
+      if (!alvo) return set(limpar)
+      const d = s.distDeslocar ?? distanciaAoObjeto(cursor, alvo)
+      const nova = deslocarEntidade(alvo, d, cursor)
+      if (!nova) avisar('Não foi possível deslocar para esse lado (a cópia some ou fica sem forma).')
+      else mutar((l) => [...l, nova])
+      return set({ ...limpar, hover: null })
+    }
+
+    if (id === 'aparar') {
+      const alvo = objetoSob((o) => o.tipo !== 'cota' && o.tipo !== 'texto')
+      if (!alvo) return
+      const r = aparar(alvo, s.cursor ?? p, s.desenho.entidades.filter((o) => o.tipo !== 'cota' && o.tipo !== 'texto'))
+      if (!r) return avisar('Nada para aparar aqui (um círculo precisa de pelo menos dois cruzamentos).')
+      mutar((l) => [...l.filter((e) => !r.remover.includes(e.id)), ...r.novas])
+      set({ selecao: [], hover: null })
+      if (alvo.peca && (alvo.tipo === 'retangulo' || alvo.tipo === 'polilinha'))
+        avisar('O contorno da peça pronta virou linhas. Para voltar a ser peça, selecione as linhas e use Juntar.')
+      return
+    }
+
+    if (id === 'arredondar') {
+      const cursor = s.cursor ?? p
+      const tol = 20 / s.viewport.zoom
+      if (!s.alvoId) {
+        const e = objetoSob((o) => o.tipo === 'linha' || o.tipo === 'retangulo' || (o.tipo === 'polilinha' && o.fechada))
+        if (!e) return avisar('Clique no canto de um retângulo ou polígono, ou numa linha.')
+        if (e.tipo === 'linha') return set({ alvoId: e.id, rascunho: [cursor], inicio: cursor, medida: '' })
+        const novo = arredondarVertice(e, cursor, s.raioFilete, tol)
+        if (!novo) return avisar('Clique mais perto de um canto, ou use um raio menor: ele não cabe nos lados.')
+        mutar((l) => l.map((x) => (x.id === e.id ? novo : x)))
+        return
+      }
+      const l1 = s.desenho.entidades.find((e) => e.id === s.alvoId)
+      const l2 = objetoSob((o) => o.tipo === 'linha' && o.id !== s.alvoId)
+      if (!l1 || l1.tipo !== 'linha') return set(limpar)
+      if (!l2 || l2.tipo !== 'linha') return avisar('Clique na segunda linha (diferente da primeira).')
+      const r = arredondarLinhas(l1, s.rascunho[0], l2, cursor, s.raioFilete)
+      if (!r) avisar('Não deu: as linhas são paralelas, ou o raio é grande demais para elas.')
+      else
+        mutar((l) => [
+          ...l.map((x) => (x.id === l1.id ? r.linhas[0] : x.id === l2.id ? r.linhas[1] : x)),
+          ...(r.arco ? [r.arco] : []),
+        ])
+      return set({ ...limpar, hover: null })
+    }
+  }
+
+  function confirmarEdicao() {
+    const s = get()
+    const id = s.ferramenta
+
+    if (id === 'deslocar') {
+      const n = num(s.medida)
+      if (!s.alvoId) {
+        if (n !== null && n > 0) {
+          set({ distDeslocar: n, medida: '' })
+          avisar(`Distância ${n} mm. Clique no objeto a copiar.`)
+        } else set({ distDeslocar: null, medida: '' })
+        return
+      }
+      const alvo = s.desenho.entidades.find((e) => e.id === s.alvoId)
+      const cursor = s.cursor ?? s.atual
+      if (!alvo || !cursor || n === null || n <= 0) return set({ medida: '' })
+      const nova = deslocarEntidade(alvo, n, cursor)
+      if (!nova) avisar('Não foi possível deslocar para esse lado.')
+      else mutar((l) => [...l, nova])
+      return set({ ...limpar, distDeslocar: n, hover: null })
+    }
+
+    if (id === 'arredondar') {
+      const n = num(s.medida)
+      if (n !== null && n >= 0) {
+        set({ raioFilete: n, medida: '' })
+        avisar(`Raio ${n} mm.`)
+      } else set({ medida: '' })
+      return
+    }
+
+    if (id === 'mover' && s.rascunho.length === 1) {
+      const t = transformacaoAtual('mover', s.rascunho, s.atual, s.medida)
+      if (t) aplicarTransformacao(t, false)
+      return terminarEdicao()
+    }
+
+    if (id === 'girar' && s.rascunho.length >= 1) {
+      if (anguloDigitado(s.medida) === null) return set({ medida: '' })
+      const t = transformacaoAtual('girar', s.rascunho, s.atual, s.medida)
+      if (t) aplicarTransformacao(t, false)
+      return terminarEdicao()
+    }
+
+    set({ medida: '' })
+  }
+
   const inicial = novoDesenho()
 
   return {
@@ -238,6 +482,12 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
 
     painelPecas: false,
 
+    alvoId: null,
+    raioFilete: 50,
+    distDeslocar: null,
+    aviso: '',
+    textoNovo: null,
+
     definirTamanho: (w, h) => {
       const primeira = get().tamanho.w === 0
       set({ tamanho: { w, h }, ...(primeira ? { viewport: vistaInicial(h) } : {}) })
@@ -256,7 +506,9 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
         arrasto: null,
         caixa: null,
         hover: null,
-        selecao: f === 'selecionar' || f === 'mao' ? s.selecao : [],
+        alvoId: null,
+        textoNovo: null,
+        selecao: f === 'selecionar' || f === 'mao' || FERRAMENTAS[f].usaSelecao ? s.selecao : [],
       })),
     alternarOrtogonal: () => set((s) => ({ ortogonal: !s.ortogonal })),
     alternarSnap: () => set((s) => ({ snapAtivo: !s.snapAtivo })),
@@ -294,14 +546,20 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
         set({ cursor: raw, atual: raw, snap: null })
         return
       }
-      const r = calcularSnap(raw, s.desenho.entidades, s.viewport, s.snapAtivo, s.rascunho)
+      const r = calcularSnap(raw, s.desenho.entidades, s.viewport, s.snapAtivo, s.rascunho, s.inicio)
       let ponto = r.ponto
+      const ferr = FERRAMENTAS[s.ferramenta]
       const comOrto =
         s.ferramenta === 'linha' ||
         s.ferramenta === 'polilinha' ||
+        s.ferramenta === 'mover' ||
+        s.ferramenta === 'espelhar' ||
         (s.ferramenta === 'cota' && s.rascunho.length === 1)
       if (s.ortogonal && s.inicio && comOrto) ponto = ortogonalizar(s.inicio, ponto)
-      set({ cursor: raw, atual: ponto, snap: r.tipo ? { ponto: r.ponto, tipo: r.tipo } : null })
+      // Comandos que escolhem um objeto com o clique mostram qual está sob o mouse
+      const escolhe = ferr.edicao && ['aparar', 'deslocar', 'arredondar'].includes(s.ferramenta)
+      const hover = escolhe ? entidadeNoPonto(raw, s.desenho.entidades, TOLERANCIA_PX / s.viewport.zoom) : null
+      set({ cursor: raw, atual: ponto, snap: r.tipo ? { ponto: r.ponto, tipo: r.tipo } : null, ...(escolhe ? { hover } : {}) })
     },
     sairDaArea: () => set({ cursor: null, atual: null, snap: null, hover: null }),
 
@@ -309,6 +567,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
       const s = get()
       const ferr = FERRAMENTAS[s.ferramenta]
       if (!ferr.desenha || !s.atual) return
+      if (ferr.edicao) return clicarEdicao()
       if (ferr.multi) return colocarPonto(s.atual)
       if (!s.inicio) set({ inicio: s.atual, medida: '' })
       else concluir(s.atual)
@@ -319,6 +578,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
 
     confirmarMedida: () => {
       const s = get()
+      if (FERRAMENTAS[s.ferramenta].edicao) return confirmarEdicao()
       if (!s.inicio) return
       const ferr = FERRAMENTAS[s.ferramenta]
       if (ferr.multi) {
@@ -344,7 +604,9 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
 
     cancelar: () => {
       const s = get()
-      if (s.inicio || s.medida || s.rascunho.length) set(limpar)
+      if (s.textoNovo) return set({ textoNovo: null })
+      if (s.inicio || s.medida || s.rascunho.length || s.alvoId) set(limpar)
+      else if (FERRAMENTAS[s.ferramenta].edicao) set({ ferramenta: 'selecionar', hover: null })
       else set({ selecao: [], arrasto: null, caixa: null })
     },
 
@@ -360,7 +622,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     definir3d: (ids, v) =>
       mutar((l) =>
         l.map((e) => {
-          if (!ids.includes(e.id) || e.tipo === 'cota' || e.peca) return e
+          if (!ids.includes(e.id) || e.tipo === 'cota' || e.tipo === 'texto' || e.peca) return e
           const n = { ...e }
           if (v.altura !== undefined) {
             if (v.altura > 0) n.altura3d = v.altura
@@ -382,6 +644,56 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     },
 
     alternarPainelPecas: () => set((s) => ({ painelPecas: !s.painelPecas })),
+
+    juntarLinhas: () => {
+      const s = get()
+      const unida = (e: Entidade) => (e.tipo === 'linha' || e.tipo === 'arco' || (e.tipo === 'polilinha' && !e.fechada)) && !e.cuba
+      const cand =
+        s.selecao.length > 0
+          ? s.desenho.entidades.filter((e) => s.selecao.includes(e.id) && unida(e))
+          : s.desenho.entidades.filter((e) => unida(e) && !e.peca && !e.zona)
+      let r = juntar(cand, 0.5)
+      let folga = '0,5 mm'
+      if (r.fechadas === 0) {
+        const r2 = juntar(cand, 3)
+        if (r2.fechadas > 0) {
+          r = r2
+          folga = '3 mm'
+        }
+      }
+      if (r.novas.length === 0) {
+        avisar('Nada para juntar: as pontas das linhas e arcos precisam se encostar (folga de até 3 mm).')
+        return
+      }
+      const fora = new Set(r.consumidas)
+      mutar((l) => [...l.filter((e) => !fora.has(e.id)), ...r.novas])
+      set({ selecao: r.novas.map((n) => n.id) })
+      const partes = [
+        r.fechadas > 0 ? `${r.fechadas} contorno(s) fechado(s) criado(s) (folga ${folga})` : '',
+        r.abertas > 0 ? `${r.abertas} sequência(s) ainda aberta(s): confira se há vão entre as linhas` : '',
+      ].filter(Boolean)
+      avisar(partes.join(' · '))
+    },
+
+    removerDuplicadas: () => {
+      const s = get()
+      const ids = new Set(duplicatasExatas(s.desenho.entidades))
+      if (ids.size === 0) return avisar('Não há objetos repetidos.')
+      mutar((l) => l.filter((e) => !ids.has(e.id)))
+      set({ selecao: s.selecao.filter((id) => !ids.has(id)) })
+      avisar(`${ids.size} objeto(s) repetido(s) removido(s).`)
+    },
+
+    confirmarTexto: (valor) => {
+      const s = get()
+      const pos = s.textoNovo
+      if (!pos) return
+      if (!valor.trim()) return set({ textoNovo: null })
+      const t: Texto = { id: crypto.randomUUID(), tipo: 'texto', pos, texto: valor.slice(0, 200), altura: 3.5 * s.desenho.escala }
+      mutar((l) => [...l, t])
+      set({ textoNovo: null, selecao: [t.id], ferramenta: 'selecionar' })
+    },
+    cancelarTexto: () => set({ textoNovo: null }),
 
     enquadrarTudo: () =>
       set((s) => ({ viewport: vistaParaEntidades(s.desenho.entidades, s.tamanho.w, s.tamanho.h) })),
@@ -540,7 +852,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
       if (s.arrasto) {
         const { x, y } = s.arrasto.delta
         if (Math.abs(x) > 1e-9 || Math.abs(y) > 1e-9) {
-          mutar((l) => l.map((e) => (s.selecao.includes(e.id) ? transladar(e, x, y) : e)))
+          moverComCotas(s.selecao, x, y)
         }
         set({ arrasto: null })
         return
@@ -572,7 +884,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     moverSelecao: (dx, dy) => {
       const s = get()
       if (s.selecao.length === 0 || (dx === 0 && dy === 0)) return
-      mutar((l) => l.map((e) => (s.selecao.includes(e.id) ? transladar(e, dx, dy) : e)))
+      moverComCotas(s.selecao, dx, dy)
     },
 
     copiar: () => {
@@ -604,7 +916,12 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
       get().colar()
     },
 
-    atualizarEntidade: (id, nova) => mutar((l) => l.map((e) => (e.id === id ? nova : e))),
+    atualizarEntidade: (id, nova) =>
+      mutar((l) => {
+        const antes = l.find((e) => e.id === id)
+        const lista = l.map((e) => (e.id === id ? nova : e))
+        return antes ? acompanharEdicao(lista, antes, nova) : lista
+      }),
 
     desfazer: () => {
       const s = get()

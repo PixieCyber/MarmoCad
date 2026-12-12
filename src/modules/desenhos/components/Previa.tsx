@@ -4,7 +4,12 @@ import { FERRAMENTAS } from '../tools/ferramentas'
 import type { TipoSnap } from '../engine/snap'
 import { fatorAnotacao } from '../engine/cotas'
 import type { Entidade, Ponto } from '../types'
+import { fmt } from '../engine/geometry'
 import { Forma } from './Entidades'
+import { transformacaoAtual } from '../tools/edicao'
+import { transformarEntidade } from '../engine/transformar'
+import { deslocarEntidade } from '../engine/offset'
+import { distanciaAoObjeto } from '../engine/selecao'
 
 function MarcadorSnap({ p, tipo }: { p: Ponto; tipo: TipoSnap }) {
   const cor = tipo === 'grade' ? '#94a3b8' : '#16a34a'
@@ -15,6 +20,9 @@ function MarcadorSnap({ p, tipo }: { p: Ponto; tipo: TipoSnap }) {
   if (tipo === 'extremo') return <rect x={x - 5} y={y - 5} width={10} height={10} {...props} />
   if (tipo === 'meio') return <path d={`M${x - 6} ${y + 5}H${x + 6}L${x} ${y - 6}Z`} {...props} />
   if (tipo === 'centro') return <circle cx={x} cy={y} r={5} {...props} />
+  if (tipo === 'interseccao') return <path d={`M${x - 6} ${y - 6}L${x + 6} ${y + 6}M${x + 6} ${y - 6}L${x - 6} ${y + 6}`} {...props} />
+  if (tipo === 'perpendicular') return <path d={`M${x - 6} ${y + 6}V${y - 6}M${x - 6} ${y + 6}H${x + 6}M${x - 6} ${y}H${x}V${y + 6}`} {...props} />
+  if (tipo === 'proximo') return <path d={`M${x - 6} ${y - 6}H${x + 6}L${x - 6} ${y + 6}H${x + 6}Z`} {...props} />
   return <path d={`M${x} ${y - 6}L${x + 6} ${y}L${x} ${y + 6}L${x - 6} ${y}Z`} {...props} />
 }
 
@@ -28,6 +36,11 @@ export function Previa() {
   const snap = useDesenhoStore((s) => s.snap)
   const medida = useDesenhoStore((s) => s.medida)
   const escala = useDesenhoStore((s) => s.desenho.escala)
+  const entidades = useDesenhoStore((s) => s.desenho.entidades)
+  const selecao = useDesenhoStore((s) => s.selecao)
+  const alvoId = useDesenhoStore((s) => s.alvoId)
+  const distDeslocar = useDesenhoStore((s) => s.distDeslocar)
+  const raioFilete = useDesenhoStore((s) => s.raioFilete)
 
   const ferr = FERRAMENTAS[ferramenta]
   if (!ferr.desenha) return null
@@ -51,10 +64,44 @@ export function Previa() {
     }
   }
 
+  // Comandos de edição: mostra como o resultado ficaria
+  const fantasmas: Entidade[] = []
+  if (ferr.edicao && atual) {
+    if (ferramenta === 'mover' || ferramenta === 'girar' || ferramenta === 'espelhar') {
+      const t = transformacaoAtual(ferramenta, rascunho, atual, medida)
+      if (t) for (const e of entidades) if (selecao.includes(e.id)) fantasmas.push(transformarEntidade(e, t))
+      if (rascunho.length > 0) {
+        fim = atual
+        rotulo =
+          ferramenta === 'mover'
+            ? `${fmt(atual.x - rascunho[0].x)} , ${fmt(atual.y - rascunho[0].y)} mm`
+            : ferramenta === 'girar' && t
+              ? `${fmt(t.giro)}°`
+              : ''
+      }
+    } else if (ferramenta === 'deslocar' && alvoId) {
+      const alvo = entidades.find((e) => e.id === alvoId)
+      if (alvo) {
+        const digitado = parseFloat(medida.replace(',', '.'))
+        const d = Number.isFinite(digitado) && digitado > 0 ? digitado : (distDeslocar ?? distanciaAoObjeto(atual, alvo))
+        const n = deslocarEntidade(alvo, d, atual)
+        if (n) fantasmas.push(n)
+        fim = atual
+        rotulo = `${fmt(d)} mm`
+      }
+    } else if (ferramenta === 'arredondar') {
+      fim = atual
+      rotulo = `Raio ${fmt(raioFilete)} mm`
+    } else if (ferramenta === 'deslocar') {
+      fim = atual
+      rotulo = distDeslocar ? `Distância ${fmt(distDeslocar)} mm` : 'Distância: pelo ponto clicado'
+    }
+  }
+
   const tela = fim ? mundoParaTela(fim, viewport) : null
   const linhas = [rotulo, medida ? `Digite: ${medida}▌` : ''].filter(Boolean)
   const largura = Math.max(...linhas.map((l) => l.length), 1) * 7.2 + 12
-  const pontosFixos = ferr.multi ? rascunho : inicio ? [inicio] : []
+  const pontosFixos = ferr.multi || ferr.edicao ? rascunho : inicio ? [inicio] : []
 
   return (
     <g pointerEvents="none">
@@ -71,6 +118,25 @@ export function Previa() {
             />
           )}
         </g>
+      )}
+
+      {fantasmas.length > 0 && (
+        <g stroke="#2563eb" strokeWidth={1.5} strokeDasharray="6 4" fill="rgba(37,99,235,0.06)">
+          {fantasmas.map((e, i) => (
+            <Forma key={i} e={e} v={viewport} k={k} cor="#2563eb" />
+          ))}
+        </g>
+      )}
+      {ferr.edicao && rascunho.length > 0 && tela && (
+        <line
+          x1={mundoParaTela(rascunho[0], viewport).x}
+          y1={mundoParaTela(rascunho[0], viewport).y}
+          x2={tela.x}
+          y2={tela.y}
+          stroke="#2563eb"
+          strokeWidth={1}
+          strokeDasharray="3 3"
+        />
       )}
 
       {pontosFixos.map((p, i) => {

@@ -9,6 +9,7 @@ import {
 } from './geometry'
 import { anguloDentro, pontoNoAngulo, pontosAproximados } from './arco'
 import { segmentosDaCota } from './cotas'
+import { cantosDoTexto } from './texto'
 
 /** Segmentos que formam o contorno do objeto (null para o círculo, que é tratado à parte). */
 function segmentosDoObjeto(e: Entidade): [Ponto, Ponto][] | null {
@@ -26,6 +27,8 @@ function segmentosDoObjeto(e: Entidade): [Ponto, Ponto][] | null {
       return segmentosDaCota(e)
     case 'arco':
       return segmentosDe(pontosAproximados(e), false)
+    case 'texto':
+      return segmentosDe(cantosDoTexto(e), true)
     case 'circulo':
       return null
   }
@@ -62,6 +65,12 @@ export function distanciaAoObjeto(p: Ponto, e: Entidade): number {
       distancia(p, pontoNoAngulo(e, e.anguloInicio)),
       distancia(p, pontoNoAngulo(e, e.anguloFim)),
     )
+  }
+  if (e.tipo === 'texto') {
+    const c = cantosDoTexto(e)
+    const xs = c.map((q) => q.x)
+    const ys = c.map((q) => q.y)
+    if (p.x >= Math.min(...xs) && p.x <= Math.max(...xs) && p.y >= Math.min(...ys) && p.y <= Math.max(...ys)) return 0
   }
   const segs = segmentosDoObjeto(e) ?? []
   return Math.min(...segs.map(([a, b]) => distPontoSegmento(p, a, b)))
@@ -122,5 +131,7 @@ export function transladar(e: Entidade, dx: number, dy: number): Entidade {
       return { ...e, centro: t(e.centro) }
     case 'cota':
       return { ...e, p1: t(e.p1), p2: t(e.p2) }
+    case 'texto':
+      return { ...e, pos: t(e.pos) }
   }
 }

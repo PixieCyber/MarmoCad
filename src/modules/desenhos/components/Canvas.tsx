@@ -33,6 +33,9 @@ export function Canvas() {
   const definirTamanho = useDesenhoStore((s) => s.definirTamanho)
   const panear = useDesenhoStore((s) => s.panear)
   const zoomEm = useDesenhoStore((s) => s.zoomEm)
+  const textoNovo = useDesenhoStore((s) => s.textoNovo)
+  const confirmarTexto = useDesenhoStore((s) => s.confirmarTexto)
+  const cancelarTexto = useDesenhoStore((s) => s.cancelarTexto)
 
   // Acompanha o tamanho da área de desenho
   useEffect(() => {
@@ -64,6 +67,8 @@ export function Canvas() {
   // Barra de espaço: arrasta a vista temporariamente
   useEffect(() => {
     const abaixo = (e: KeyboardEvent) => {
+      const alvo = e.target as HTMLElement | null
+      if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT')) return
       if (e.code === 'Space') {
         espaco.current = true
         e.preventDefault()
@@ -187,6 +192,25 @@ export function Canvas() {
 
         <Reguas w={w} h={h} viewport={viewport} cursor={cursor} />
       </svg>
+      {textoNovo && (
+        <input
+          key={`${textoNovo.x},${textoNovo.y}`}
+          ref={(el) => {
+            // foca depois do clique terminar, senão o próprio clique tira o foco
+            if (el) setTimeout(() => el.focus(), 30)
+          }}
+          maxLength={200}
+          aria-label="Texto do desenho"
+          placeholder="Digite o texto e Enter"
+          style={{ left: mundoParaTela(textoNovo, viewport).x, top: mundoParaTela(textoNovo, viewport).y - 28 }}
+          className="absolute z-10 w-64 rounded border border-blue-500 bg-white px-2 py-1 text-sm shadow"
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') confirmarTexto(e.currentTarget.value)
+            if (e.key === 'Escape') cancelarTexto()
+          }}
+        />
+      )}
     </div>
   )
 }
