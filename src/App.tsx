@@ -4,6 +4,8 @@ import { Barra } from './modules/desenhos/components/Barra'
 import { Propriedades } from './modules/desenhos/components/Propriedades'
 import { PainelPecas } from './modules/desenhos/components/PainelPecas'
 import { useDesenhoStore } from './modules/desenhos/store'
+import { ESCALAS_EXPORTAR } from './modules/desenhos/exportar/folha'
+import { ModalExportar } from './modules/desenhos/components/ModalExportar'
 import { ModalDados } from './modules/desenhos/components/ModalDados'
 import { ModalProjetos } from './modules/desenhos/components/ModalProjetos'
 import { useAtalhos } from './modules/desenhos/useAtalhos'
@@ -13,7 +15,7 @@ import { PX_POR_MM } from './modules/desenhos/engine/viewport'
 import { FERRAMENTAS } from './modules/desenhos/tools/ferramentas'
 import type { Folha } from './modules/desenhos/types'
 
-const ESCALAS = [1, 2, 5, 10, 20, 25, 50, 100]
+const ESCALAS = ESCALAS_EXPORTAR
 
 export default function App() {
   useAtalhos()
@@ -67,6 +69,9 @@ export default function App() {
         <h1 className="text-lg font-bold text-blue-600">MarmoCAD</h1>
         <button className={botao} onClick={() => abrirModal('projetos')}>
           Projetos
+        </button>
+        <button className={botao} onClick={() => abrirModal('exportar')} title="PDF, PNG e lista de peças">
+          Exportar
         </button>
         <button
           onClick={() => abrirModal('dados')}
@@ -168,6 +173,7 @@ export default function App() {
       </footer>
       <ModalProjetos />
       <ModalDados />
+      <ModalExportar />
     </div>
   )
 }

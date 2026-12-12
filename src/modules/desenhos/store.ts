@@ -17,6 +17,8 @@ type DadosProjeto = Pick<Desenho, 'nome' | 'marmoraria' | 'cliente' | 'pedido' |
 
 export type EstadoSalvar = 'ok' | 'pendente' | 'salvando' | 'erro'
 
+export type Modal = 'projetos' | 'dados' | 'exportar' | null
+
 type Estado = {
   desenho: Desenho
   /** Última versão gravada no navegador (ou carregada de lá): se for diferente de `desenho`, há algo a salvar */
@@ -24,7 +26,7 @@ type Estado = {
   estadoSalvar: EstadoSalvar
   erroSalvar: string
   /** Janela aberta no momento */
-  modal: 'projetos' | 'dados' | null
+  modal: Modal
   viewport: Viewport
   /** Tamanho da área de desenho em px */
   tamanho: { w: number; h: number }
@@ -85,7 +87,7 @@ type Estado = {
   abrirDesenho: (d: Desenho) => void
   novoProjeto: () => void
   atualizarDados: (dados: Partial<DadosProjeto>) => void
-  abrirModal: (m: 'projetos' | 'dados' | null) => void
+  abrirModal: (m: Modal) => void
   inserirPeca: (nome: string, itens: ItemGerado[], cotar: boolean) => void
   selecionarPeca: (grupoId: string) => void
 

@@ -2,7 +2,7 @@
 
 Editor de desenhos técnicos 2D para marmorarias, direto no navegador. Estilo CAD: escala, réguas, grade, snap e cotas. Pensado para ser fácil e intuitivo, e para virar um módulo do MarmorePro.
 
-> Status: em desenvolvimento (Sprint 6 concluída)
+> Status: em desenvolvimento (Sprint 7 concluída)
 
 ## Objetivo
 
@@ -118,9 +118,9 @@ Entrega: peças geradas em segundos a partir das medidas.
 Entrega: projetos não se perdem ao fechar o navegador.
 
 ### Sprint 7: Exportação
-- [ ] PDF com escala, desenho, legenda e lista de materiais
-- [ ] PNG
-- [ ] Lista de peças para o plano de corte
+- [x] PDF vetorial com escala, desenho, legenda (marmoraria, cliente, pedido, material) e lista de materiais (página 2)
+- [x] PNG em 300 dpi
+- [x] Lista de peças para o plano de corte (CSV; peças iguais agrupadas, recortes descontados da área)
 
 Entrega: projeto pronto para enviar ao cliente e para a produção.
 
