@@ -387,7 +387,7 @@ const lavSemEncaixe: PecaCatalogo = {
     ])
     return [
       poligono(contorno),
-      ...retanguloRef(x0, y + fundo - cp, cw, cp),
+      ...marca(retanguloRef(x0, y + fundo - cp, cw, cp), 'boca'),
       ...furoTorneira(v, x0 + cw / 2, y + fundo, y + P),
     ]
   },
@@ -953,6 +953,8 @@ const nicho: PecaCatalogo = {
       peca('base', 'base', Li)
       for (let k = 1; k <= n; k++) peca(`prateleira ${k}`, 'prateleira', Li)
     }
+    // Dados para o 3D: o nicho é montado pelas medidas, a partir do canto da vista frontal
+    itens[0] = { ...itens[0], meta: { espessura: e, nicho: { L: Lw, H, e, D, t, n } } }
     return itens
   },
 }
@@ -1047,9 +1049,9 @@ const SEM_SAIA = new Set(['lav-chanfrado', 'nicho'])
 /** Peças que não entram no desenho 3D (as vistas e as peças de corte já são o desenho) */
 const SEM_3D = new Set(['nicho'])
 /** Peças com cuba recortada: o 3D mostra a bacia com a profundidade escolhida */
-const COM_BACIA = new Set(['lavatorio', 'lav-embutir', 'lav-sobrepor', 'lav-semi-encaixe'])
+const COM_BACIA = new Set(['lavatorio', 'lav-embutir', 'lav-sobrepor'])
 /** Bacia desenhada só com linhas: o 3D monta a cuba por elas */
-const BACIA_POR_LINHAS: Record<string, 'apoio' | 'esculpida'> = { 'lav-apoio': 'apoio', 'lav-esculpida': 'esculpida', 'lav-parede': 'esculpida' }
+const BACIA_POR_LINHAS: Record<string, 'apoio' | 'esculpida' | 'semi'> = { 'lav-semi-encaixe': 'semi', 'lav-apoio': 'apoio', 'lav-esculpida': 'esculpida', 'lav-parede': 'esculpida' }
 const ONDE_BORDA = ['ftde', 'f', 'fed', 'ft']
 
 const LADOS_SAIA: { id: string; letra: string; rotulo: string }[] = [

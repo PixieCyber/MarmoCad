@@ -33,11 +33,17 @@ function grupo(x: unknown): GrupoPeca | undefined {
     const bordaLados = typeof t.bordaLados === 'string' ? t.bordaLados.replace(/[^fted]/g, '').slice(0, 4) : ''
     const ba = obj(t.bacia)
     const bacia =
-      ba && (ba.tipo === 'apoio' || ba.tipo === 'esculpida') && ok(ba.prof) && ba.prof > 0 && ba.prof < 2000
-        ? { tipo: ba.tipo as 'apoio' | 'esculpida', prof: ba.prof }
+      ba && (ba.tipo === 'apoio' || ba.tipo === 'esculpida' || ba.tipo === 'semi') && ok(ba.prof) && ba.prof > 0 && ba.prof < 2000
+        ? { tipo: ba.tipo as 'apoio' | 'esculpida' | 'semi', prof: ba.prof }
+        : undefined
+    const ni = obj(t.nicho)
+    const nicho =
+      ni && [ni.L, ni.H, ni.e, ni.D, ni.t].every((q) => ok(q) && q > 0 && q < 20000) && ok(ni.n) && ni.n >= 0 && ni.n <= 20
+        ? { L: ni.L as number, H: ni.H as number, e: ni.e as number, D: ni.D as number, t: ni.t as number, n: Math.round(ni.n as number) }
         : undefined
     tridi = {
       espessura: t.espessura,
+      ...(nicho ? { nicho } : {}),
       ...(saia && saia.lados ? { saia } : {}),
       ...(cubaProf ? { cubaProf } : {}),
       ...(borda ? { borda, bordaLados: bordaLados || 'ftde' } : {}),

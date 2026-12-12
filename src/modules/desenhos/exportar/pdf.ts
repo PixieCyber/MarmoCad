@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf'
 import type { Desenho } from '../types'
 import { caber, montarFolha, type TamanhoFolha } from './folha'
 import { fmtM2, listaDePecas } from './pecas'
-import { modeloDoDesenho } from '../engine/modelo3d'
+import { modeloDoDesenho, temPecas3D } from '../engine/modelo3d'
 
 const hex = (cor: string): [number, number, number] => {
   const n = parseInt(cor.slice(1), 16)
@@ -48,7 +48,7 @@ export async function gerarPdf(d: Desenho, tam: TamanhoFolha): Promise<Blob> {
 
   // ---- vista 3D (só quando há peças e o navegador tem WebGL) ----
   const modelo = modeloDoDesenho(d)
-  if (modelo.placas.length > 0) {
+  if (temPecas3D(modelo)) {
     try {
       const { imagemDaCena } = await import('../engine/cena3d')
       const img = await imagemDaCena(modelo, 1600, 1000)

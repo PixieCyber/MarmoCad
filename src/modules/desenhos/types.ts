@@ -21,7 +21,9 @@ export type GrupoPeca = {
     /** Em quais lados da peça: letras f (frente), t (fundo), e (esquerda), d (direita) */
     bordaLados?: string
     /** Bacia desenhada por linhas: de apoio (sobe acima da pedra) ou esculpida na pedra */
-    bacia?: { tipo: 'apoio' | 'esculpida'; prof: number }
+    bacia?: { tipo: 'apoio' | 'esculpida' | 'semi'; prof: number }
+    /** Nicho: medidas externas, espessuras e número de prateleiras (monta as peças em 3D) */
+    nicho?: { L: number; H: number; e: number; D: number; t: number; n: number }
   }
 }
 

@@ -278,14 +278,15 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
     }
 
     // Cuba de apoio: vasilha de porcelana sobre a pedra
-    if (p.bacia?.tipo === 'apoio') {
+    if (p.bacia && p.bacia.tipo !== 'esculpida') {
       const alt = p.bacia.prof
+      const z0 = p.bacia.tipo === 'apoio' ? T0 : T0 - alt // semi-encaixe: a boca fica rente ao topo da pedra
       const parede = 12
       const interno = anelDeslocado(p.bacia.boca, p.bacia.boca.map(() => parede))
       const paredes = new T.ExtrudeGeometry(forma(p.bacia.boca, [interno]), { depth: alt, bevelEnabled: false, curveSegments: 40 })
-      paredes.translate(0, 0, T0)
+      paredes.translate(0, 0, z0)
       const fundoV = new T.ExtrudeGeometry(forma(p.bacia.boca, []), { depth: 14, bevelEnabled: false, curveSegments: 40 })
-      fundoV.translate(0, 0, T0)
+      fundoV.translate(0, 0, z0)
       for (const g of [paredes, fundoV]) {
         const mv = new T.Mesh(g, matPorcelana)
         mv.castShadow = true
@@ -293,8 +294,8 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
         grupo.add(mv, new T.LineSegments(new T.EdgesGeometry(g, 40), contornoLinha))
       }
       const c = centroDe(p.bacia.boca)
-      rotulos.push({ txt: `cuba ${Math.round(alt)}`, x: c.x, y: c.y, z: T0 + alt + 30 })
-      topoZ = Math.max(topoZ, T0 + alt)
+      rotulos.push({ txt: `cuba ${Math.round(alt)}`, x: c.x, y: c.y, z: z0 + alt + 30 })
+      topoZ = Math.max(topoZ, z0 + alt)
     }
 
     // Bacia da cuba recortada (embutir, sobrepor...): paredes e fundo, vistos por dentro
@@ -333,6 +334,22 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
     }
   }
 
+  // Nicho: laterais, topo, base e prateleiras em pé, e a parede ao fundo
+  const matParede = material({ color: 0xe2e8f0, roughness: 0.9, metalness: 0 })
+  for (const c of m.caixas) {
+    const g = new T.ExtrudeGeometry(forma([{ x: c.x0, y: c.y0 }, { x: c.x1, y: c.y0 }, { x: c.x1, y: c.y1 }, { x: c.x0, y: c.y1 }], []), {
+      depth: c.z1 - c.z0,
+      bevelEnabled: false,
+    })
+    g.translate(0, 0, c.z0)
+    solido(g, c.parede ? matParede : matPedra, !c.parede)
+    minX = Math.min(minX, c.x0)
+    maxX = Math.max(maxX, c.x1)
+    minY = Math.min(minY, c.y0)
+    if (!c.parede) maxY = Math.max(maxY, c.y1)
+    topoZ = Math.max(topoZ, c.z1)
+  }
+
   const caixa = new T.Box3().setFromObject(grupo)
   const centro = caixa.getCenter(new T.Vector3())
   const tam = caixa.getSize(new T.Vector3())
@@ -362,6 +379,7 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
     seg([maxX + f * 0.6, maxY, 0], [maxX + f * 1.2, maxY, 0])
     lab(r(maxY - minY), maxX + f * 1.5, (minY + maxY) / 2, 0)
     for (const t of rotulos) lab(t.txt, t.x, t.y, t.z)
+    if (m.caixas.length) lab(`altura ${r(topoZ)}`, minX - f * 1.1, minY, topoZ / 2)
     const saiaMax = Math.max(0, ...m.placas.flatMap((p) => p.saias.map((s) => s.altura)))
     if (saiaMax > 0) {
       const s = m.placas.flatMap((p) => p.saias)[0]
