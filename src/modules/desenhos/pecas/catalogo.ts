@@ -1,4 +1,4 @@
-import type { Entidade, Ponto } from '../types'
+import type { Entidade, GrupoPeca, Ponto } from '../types'
 import { limitesDe, transladar } from '../engine/selecao'
 
 export type Valores = Record<string, number>
@@ -24,6 +24,8 @@ export type ItemGerado = {
   grupo?: string
   /** Nome da peça separada na lista (vários grupos podem ter o mesmo nome: peças iguais somam a quantidade). Padrão: o próprio `grupo`. */
   grupoNome?: string
+  /** Dados para o 3D, guardados no grupo da peça (use no contorno principal) */
+  meta?: NonNullable<GrupoPeca['tridi']>
 }
 
 /** Itens que o marmorista pode deixar "a critério dele" em cada peça. */
@@ -1037,6 +1039,90 @@ function comZona(base: PecaCatalogo): PecaCatalogo {
   }
 }
 
+/** Peças sem saia no menu: a bancada chanfrada já tem a própria saia, e o nicho é uma caixa. */
+const SEM_SAIA = new Set(['lav-chanfrado', 'nicho'])
+/** Peças que não entram no desenho 3D (as vistas e as peças de corte já são o desenho) */
+const SEM_3D = new Set(['nicho'])
+/** Peças com cuba recortada: o 3D mostra a bacia com a profundidade escolhida */
+const COM_BACIA = new Set(['lavatorio', 'lav-embutir', 'lav-sobrepor', 'lav-semi-encaixe'])
+
+const LADOS_SAIA: { id: string; letra: string; rotulo: string }[] = [
+  { id: 'saiaFrente', letra: 'f', rotulo: 'Saia na frente' },
+  { id: 'saiaFundo', letra: 't', rotulo: 'Saia no fundo' },
+  { id: 'saiaEsq', letra: 'e', rotulo: 'Saia na esquerda' },
+  { id: 'saiaDir', letra: 'd', rotulo: 'Saia na direita' },
+]
+
+/** Acrescenta a qualquer peça a SAIA (tira de pedra sob a borda) e os dados do desenho 3D. */
+function comSaia(base: PecaCatalogo): PecaCatalogo {
+  if (SEM_3D.has(base.id)) return base
+  const temEsp = base.campos.some((c) => c.id === 'espessura')
+  const espDe = (v: Valores) => (temEsp ? v.espessura : v.espPedra) || 20
+  const comSaiaMenu = !SEM_SAIA.has(base.id)
+  const tem = (v: Valores) => (v.saiaAltura ?? 0) > 0
+  const sim = [
+    { valor: 0, rotulo: 'Não' },
+    { valor: 1, rotulo: 'Sim' },
+  ]
+  return {
+    ...base,
+    campos: [
+      ...base.campos,
+      ...(temEsp ? [] : [campo('espPedra', 'Espessura da pedra', 20, { dica: 'Usada no desenho 3D e na saia' })]),
+      ...(base.id === 'lavatorio' ? [campo('cubaProf', 'Profundidade da cuba', 150, { dica: 'Do topo da bancada ao fundo da cuba (3D)' })] : []),
+      campo('borda', 'Acabamento da borda', 0, {
+        min: 0,
+        dica: 'Aparece no desenho 3D',
+        opcoes: [
+          { valor: 0, rotulo: 'Reto' },
+          { valor: 1, rotulo: 'Boleado' },
+          { valor: 2, rotulo: 'Chanfro 45°' },
+        ],
+      }),
+      ...(comSaiaMenu
+        ? [
+            campo('saiaAltura', 'Saia: altura', 0, { min: 0, dica: 'Tira de pedra sob a borda. 0 = sem saia' }),
+            campo('saiaEsp', 'Saia: espessura', 20, { visivel: tem }),
+            ...LADOS_SAIA.map((l) =>
+              campo(l.id, l.rotulo, l.id === 'saiaFrente' ? 1 : 0, { min: 0, opcoes: sim, visivel: tem }),
+            ),
+          ]
+        : []),
+    ],
+    gerar: (v) => {
+      const itens = base.gerar(v)
+      const c = contornoPrincipal(itens)
+      if (!c) return itens
+      const lados = comSaiaMenu && tem(v) ? LADOS_SAIA.filter((l) => v[l.id] === 1).map((l) => l.letra).join('') : ''
+      const altura = limitar(v.saiaAltura ?? 0, 0, 2000)
+      const esp = limitar(v.saiaEsp ?? 20, 1, 500)
+      const profCuba = base.id === 'lavatorio' ? v.cubaProf : v.alturaCuba
+      const meta: NonNullable<GrupoPeca['tridi']> = {
+        espessura: espDe(v),
+        ...(COM_BACIA.has(base.id) && profCuba > 0 ? { cubaProf: profCuba } : {}),
+        ...(v.borda === 1 || v.borda === 2 ? { borda: v.borda as 1 | 2 } : {}),
+        ...(lados && altura > 0 ? { saia: { altura, esp, lados } } : {}),
+      }
+      const saida = itens.map((it, i) => (i === c.i ? { ...it, meta } : it))
+      if (!lados || altura <= 0) return saida
+
+      // A saia também sai como peça para o corte: uma tira por lado, à direita do desenho
+      const caixa = itens.filter((it) => it.e.tipo !== 'cota').map((it) => limitesDe(it.e))
+      const maxX = Math.max(...caixa.map((b) => b.maxX))
+      const minY = Math.min(...caixa.map((b) => b.minY))
+      const larg = c.b.maxX - c.b.minX
+      const prof = c.b.maxY - c.b.minY
+      const tiras = [...lados].map((l) => ({ nome: LADOS_SAIA.find((x) => x.letra === l)!.rotulo.replace('Saia na ', 'saia ').replace('Saia no ', 'saia '), comp: l === 'f' || l === 't' ? larg : prof }))
+      let y = minY
+      for (const t of tiras) {
+        saida.push({ ...retangulo(maxX + 300, y, t.comp, altura, true), grupo: t.nome, grupoNome: 'saia' })
+        y += altura + 100
+      }
+      return saida
+    },
+  }
+}
+
 export const CATALOGO: PecaCatalogo[] = [
   bancada,
   lavatorio,
@@ -1053,7 +1139,9 @@ export const CATALOGO: PecaCatalogo[] = [
   lavParedeV,
   lavChanfradoV,
   nicho,
-].map(comZona)
+]
+  .map(comZona)
+  .map(comSaia)
 
 export const GRUPOS_CATALOGO: { id: GrupoCatalogo; titulo: string }[] = [
   { id: 'pecas', titulo: 'Peças' },
