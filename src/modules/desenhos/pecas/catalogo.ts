@@ -15,7 +15,12 @@ export type CampoPeca = {
 }
 
 /** Objeto gerado; `cotar` marca o que recebe cotas automáticas ao inserir. */
-export type ItemGerado = { e: Entidade; cotar?: boolean }
+export type ItemGerado = {
+  e: Entidade
+  cotar?: boolean
+  /** Peça separada dentro da mesma inserção (ex.: saia, espelho): vira outro grupo, com o próprio item na lista de peças. */
+  grupo?: string
+}
 
 export type GrupoCatalogo = 'pecas' | 'lavatorios'
 
@@ -629,6 +634,136 @@ function perfisParede(v: Valores): Perfis {
   return perfilBloco(v, P - lado, tras, v.folga, true)
 }
 
+// ---------------------------------------------------------------------------
+// Lavatório com bancada chanfrada: um lado curto, um chanfro e a parte inteira (onde fica a cuba).
+// Saia e espelho saem como peças separadas, desenhadas abaixo da planta.
+// ---------------------------------------------------------------------------
+
+/** Espaço entre a planta e as peças separadas (saia e espelho), em mm */
+const VAO_AVULSAS = 350
+
+function medidasChanfrado(v: Valores) {
+  const L = v.largura
+  const P = v.profundidade
+  const lado = limitar(v.ladoCurto, 0, L - 51)
+  const chanfro = limitar(v.chanfro, 0, L - lado - 50)
+  const profLado = limitar(v.profLado, 1, P)
+  const xi = lado + chanfro // onde começa a parte inteira
+  const cw = limitar(v.cubaLargura, 1, L - xi)
+  const cp = limitar(v.cubaProfundidade, 1, P)
+  const recuo = limitar(v.recuo, 0, P - cp)
+  const x0 = v.cubaX > 0 ? limitar(v.cubaX, xi, L - cw) : xi + (L - xi - cw) / 2
+  return { L, P, lado, chanfro, profLado, xi, cw, cp, recuo, x0, cx: x0 + cw / 2, esculpida: v.tipoCuba === 2 }
+}
+
+const lavChanfrado: PecaCatalogo = {
+  id: 'lav-chanfrado',
+  nome: 'Lavatório com bancada chanfrada',
+  grupo: 'lavatorios',
+  curto: 'Bancada chanfrada',
+  descricao:
+    'Bancada com um lado mais curto, chanfro e parte inteira com a cuba. Saia e espelho saem como peças separadas.',
+  campos: [
+    campo('largura', 'Largura total', 1620),
+    campo('profundidade', 'Profundidade (parte inteira)', 420),
+    campo('ladoCurto', 'Comprimento do lado curto', 400, { min: 0 }),
+    campo('chanfro', 'Comprimento do chanfro', 200, { min: 0, dica: 'Medido na horizontal. 0 = degrau reto' }),
+    campo('profLado', 'Profundidade do lado curto', 210),
+    campo('tipoCuba', 'Cuba', 1, {
+      opcoes: [
+        { valor: 1, rotulo: 'Recorte (cuba de encaixe)' },
+        { valor: 2, rotulo: 'Esculpida na pedra' },
+      ],
+    }),
+    campo('cubaLargura', 'Largura da cuba', 500),
+    campo('cubaProfundidade', 'Profund. da cuba', 270),
+    campo('recuo', 'Recuo frontal', 50, { min: 0, dica: 'Da frente da parte inteira até a cuba' }),
+    campo('cubaX', 'Cuba a partir da esq.', 0, { min: 0, dica: '0 = centralizada na parte inteira' }),
+    campo('folga', 'Inclinação (esculpida)', 60, { min: 0, dica: 'Só na cuba esculpida. 0 = parede reta' }),
+    campo('ralo', 'Ralo Ø (esculpida)', 40, { min: 0, dica: 'Só na cuba esculpida. 0 = sem ralo' }),
+    campo('torneira', 'Furo da torneira Ø', 35, { min: 0, dica: 'No centro da cuba, atrás dela. 0 = sem furo' }),
+    campo('saia', 'Saia (altura)', 100, { min: 0, dica: 'Peça separada sob a frente da parte inteira. 0 = sem saia' }),
+    campo('espelho', 'Espelho (altura)', 100, { min: 0, dica: 'Peça separada no fundo, junto à parede. 0 = sem espelho' }),
+  ],
+  gerar: (v) => {
+    const m = medidasChanfrado(v)
+    const contorno = semRepetidos([
+      { x: 0, y: m.P - m.profLado },
+      { x: m.lado, y: m.P - m.profLado },
+      { x: m.xi, y: 0 },
+      { x: m.L, y: 0 },
+      { x: m.L, y: m.P },
+      { x: 0, y: m.P },
+    ])
+    const itens: ItemGerado[] = [poligono(contorno)]
+    if (m.esculpida) {
+      const f = limitar(v.folga, 0, Math.min(m.cw, m.cp) / 2 - 5)
+      itens.push(...bacia(m.x0, m.recuo, m.cw, m.cp, f))
+      if (v.ralo > 0) {
+        itens.push(...circuloRef(m.cx, m.recuo + m.cp / 2, limitar(v.ralo, 1, Math.min(m.cw, m.cp) - 2 * f) / 2))
+      }
+    } else {
+      itens.push(retangulo(m.x0, m.recuo, m.cw, m.cp))
+    }
+    itens.push(...furoTorneira(v, m.cx, m.recuo + m.cp, m.P))
+
+    // Peças separadas, abaixo da planta (cada uma entra na lista de peças)
+    let y = 0
+    const avulsa = (grupo: string, comprimento: number, altura: number) => {
+      y -= VAO_AVULSAS + altura
+      itens.push({ ...retangulo(0, y, comprimento, altura, true), grupo })
+    }
+    const espelho = limitar(v.espelho, 0, 2000)
+    const saia = limitar(v.saia, 0, 2000)
+    if (espelho > 0) avulsa('espelho', m.L, espelho)
+    if (saia > 0) avulsa('saia', m.L - m.xi, saia)
+    return itens
+  },
+}
+
+function perfisChanfrado(v: Valores): Perfis {
+  const m = medidasChanfrado(v)
+  const e = limitar(v.espessura, 2, 2000)
+  const hc = limitar(v.alturaCuba, 1, 2000)
+  const sa = limitar(v.saia, 0, 2000)
+  const es = limitar(v.espelho, 0, 2000)
+  const S = (y: number) => m.P - y
+  const sF = S(m.recuo)
+  const sB = S(m.recuo + m.cp)
+
+  const frontal = [
+    ...retanguloRef(0, 0, m.L, e),
+    ...(es > 0 ? retanguloRef(0, e, m.L, es) : []),
+    ...(sa > 0 ? retanguloRef(m.xi, -sa, m.L - m.xi, sa) : []),
+  ]
+
+  let corte: ItemGerado[]
+  if (m.esculpida) {
+    corte = perfilBloco(v, sF, sB, v.folga, false).corte
+  } else {
+    corte = [
+      ...(m.recuo > 0 ? retanguloRef(sF, 0, m.recuo, e) : []),
+      ...(sB > 0 ? retanguloRef(0, 0, sB, e) : []),
+      trilha([
+        { x: sF, y: e },
+        { x: sF, y: e - hc },
+        { x: sB, y: e - hc },
+        { x: sB, y: e },
+      ]),
+      cotaV({ x: 0, y: 0 }, { x: 0, y: e }, AFASTA_COTA),
+      cotaV({ x: m.P, y: e - hc }, { x: m.P, y: e }, -AFASTA_COTA),
+    ]
+  }
+  // Saia (sob a frente) e espelho (no fundo, em pé), com a mesma espessura da pedra
+  if (sa > 0) {
+    corte.push(...retanguloRef(m.P - e, -sa, e, sa), cotaV({ x: m.P, y: -sa }, { x: m.P, y: 0 }, -2.4 * AFASTA_COTA))
+  }
+  if (es > 0) {
+    corte.push(...retanguloRef(0, e, e, es), cotaV({ x: 0, y: e }, { x: 0, y: e + es }, AFASTA_COTA))
+  }
+  return { frontal, corte }
+}
+
 /** Acrescenta à peça as opções de espessura, altura da cuba e das vistas (planta, frontal e corte). */
 function comVistas(
   base: PecaCatalogo,
@@ -704,6 +839,13 @@ const lavEsculpidaV = comVistas(lavEsculpida, {
   dicaAltura: 'Do topo da pedra até o fundo da bacia (menor que a espessura)',
   perfis: perfisEsculpida,
 })
+const lavChanfradoV = comVistas(lavChanfrado, {
+  espessura: 20,
+  alturaCuba: 150,
+  rotuloAltura: 'Altura da cuba',
+  dicaAltura: 'Quanto a cuba desce abaixo do tampo (na esculpida, é a profundidade da bacia: use espessura maior)',
+  perfis: perfisChanfrado,
+})
 const lavParedeV = comVistas(lavParede, {
   espessura: 150,
   alturaCuba: 100,
@@ -726,6 +868,7 @@ export const CATALOGO: PecaCatalogo[] = [
   lavApoioV,
   lavEsculpidaV,
   lavParedeV,
+  lavChanfradoV,
 ]
 
 export const GRUPOS_CATALOGO: { id: GrupoCatalogo; titulo: string }[] = [
