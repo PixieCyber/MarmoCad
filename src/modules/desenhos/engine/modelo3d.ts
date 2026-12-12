@@ -1,0 +1,118 @@
+import type { Desenho, Entidade } from '../types'
+import { areaMm2, dentro, ehContorno, pontosDe, recortarNaCaixa } from '../exportar/pecas'
+import { limitesDe } from './selecao'
+
+type P = { x: number; y: number }
+
+/** Uma tira de saia: caixa na planta (mm) pendurada sob a pedra. */
+export type Saia = { x0: number; y0: number; x1: number; y1: number; altura: number }
+
+/** Uma peça em 3D: tampo (contorno com furos), saias e área molhada. Planta em mm, Y para cima. */
+export type Placa3D = {
+  nome: string
+  contorno: P[]
+  furos: P[][]
+  espessura: number
+  saias: Saia[]
+  /** Áreas molhadas já recortadas pelo contorno (com os furos que caem dentro delas) */
+  molhadas: { contorno: P[]; furos: P[][] }[]
+}
+
+export type Modelo3D = { placas: Placa3D[] }
+
+const ESPESSURA_PADRAO = 20
+const TOL = 0.5
+
+/** Tiras de saia ao longo das bordas do contorno que ficam na lateral escolhida da caixa. */
+function saiasDe(contorno: P[], lados: string, altura: number, esp: number): Saia[] {
+  const xs = contorno.map((p) => p.x)
+  const ys = contorno.map((p) => p.y)
+  const minX = Math.min(...xs)
+  const maxX = Math.max(...xs)
+  const minY = Math.min(...ys)
+  const maxY = Math.max(...ys)
+  const out: Saia[] = []
+  contorno.forEach((a, i) => {
+    const b = contorno[(i + 1) % contorno.length]
+    const horizontal = Math.abs(a.y - b.y) < TOL
+    const vertical = Math.abs(a.x - b.x) < TOL
+    const x0 = Math.min(a.x, b.x)
+    const x1 = Math.max(a.x, b.x)
+    const y0 = Math.min(a.y, b.y)
+    const y1 = Math.max(a.y, b.y)
+    if (horizontal && lados.includes('f') && Math.abs(a.y - minY) < TOL) out.push({ x0, x1, y0: minY, y1: minY + esp, altura })
+    if (horizontal && lados.includes('t') && Math.abs(a.y - maxY) < TOL) out.push({ x0, x1, y0: maxY - esp, y1: maxY, altura })
+    if (vertical && lados.includes('e') && Math.abs(a.x - minX) < TOL) out.push({ x0: minX, x1: minX + esp, y0, y1, altura })
+    if (vertical && lados.includes('d') && Math.abs(a.x - maxX) < TOL) out.push({ x0: maxX - esp, x1: maxX, y0, y1, altura })
+  })
+  return out
+}
+
+function molhadasDe(contorno: P[], furos: P[][], zonas: Entidade[]) {
+  const out: Placa3D['molhadas'] = []
+  for (const z of zonas) {
+    const caixa = limitesDe(z)
+    const c = recortarNaCaixa(contorno, caixa)
+    if (c.length < 3) continue
+    const f = furos.map((h) => recortarNaCaixa(h, caixa)).filter((h) => h.length >= 3)
+    out.push({ contorno: c, furos: f })
+  }
+  return out
+}
+
+/** Monta o modelo 3D a partir do desenho: só peças do catálogo com dados 3D e polígonos fechados soltos. */
+export function modeloDoDesenho(d: Desenho): Modelo3D {
+  const placas: Placa3D[] = []
+  const grupos = new Map<string, { nome: string; tridi: NonNullable<NonNullable<Entidade['peca']>['tridi']>; es: Entidade[] }>()
+  const soltas: Entidade[] = []
+  const zonasSoltas: Entidade[] = []
+  for (const e of d.entidades) {
+    if (e.tipo === 'cota') continue
+    if (e.peca) {
+      if (!e.peca.tridi) continue // vistas, saias e peças de corte não entram no 3D
+      const g = grupos.get(e.peca.id) ?? { nome: e.peca.nome, tridi: e.peca.tridi, es: [] }
+      g.es.push(e)
+      grupos.set(e.peca.id, g)
+    } else if (e.zona) zonasSoltas.push(e)
+    else soltas.push(e)
+  }
+
+  for (const g of grupos.values()) {
+    const zonas = g.es.filter((e) => e.zona)
+    const resto = g.es.filter((e) => !e.zona)
+    const contornos = resto.filter(ehContorno)
+    if (contornos.length === 0) continue
+    const principal = contornos.reduce((a, b) => (areaMm2(b) > areaMm2(a) ? b : a))
+    const furos = resto
+      .filter((e) => e !== principal && (e.tipo === 'circulo' || ehContorno(e)) && dentro(e, principal))
+      .map(pontosDe)
+    const contorno = pontosDe(principal)
+    const s = g.tridi.saia
+    placas.push({
+      nome: g.nome,
+      contorno,
+      furos,
+      espessura: g.tridi.espessura,
+      saias: s ? saiasDe(contorno, s.lados, s.altura, s.esp) : [],
+      molhadas: molhadasDe(contorno, furos, zonas),
+    })
+  }
+
+  const fechadas = soltas.filter(ehContorno)
+  for (const c of fechadas) {
+    if (fechadas.some((o) => o !== c && areaMm2(o) > areaMm2(c) && dentro(c, o))) continue
+    const furos = soltas
+      .filter((o) => o !== c && (o.tipo === 'circulo' || ehContorno(o)) && areaMm2(o) < areaMm2(c) && dentro(o, c))
+      .map(pontosDe)
+    const cb = limitesDe(c)
+    const zonas = zonasSoltas.filter((z) => {
+      const b = limitesDe(z)
+      const mx = (b.minX + b.maxX) / 2
+      const my = (b.minY + b.maxY) / 2
+      return mx >= cb.minX && mx <= cb.maxX && my >= cb.minY && my <= cb.maxY
+    })
+    const contorno = pontosDe(c)
+    placas.push({ nome: 'Peça avulsa', contorno, furos, espessura: ESPESSURA_PADRAO, saias: [], molhadas: molhadasDe(contorno, furos, zonas) })
+  }
+  return { placas }
+}

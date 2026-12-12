@@ -20,7 +20,17 @@ function grupo(x: unknown): GrupoPeca | undefined {
   const criterio = Array.isArray(o.criterio)
     ? o.criterio.filter((c): c is string => typeof c === 'string' && c.trim() !== '').map((c) => c.slice(0, 80)).slice(0, 12)
     : []
-  return { id: o.id.slice(0, 100), nome: o.nome.slice(0, 200), ...(criterio.length ? { criterio } : {}) }
+  const t = obj(o.tridi)
+  let tridi: GrupoPeca['tridi']
+  if (t && ok(t.espessura) && t.espessura > 0 && t.espessura < 1000) {
+    const sa = obj(t.saia)
+    const saia =
+      sa && ok(sa.altura) && sa.altura > 0 && sa.altura < 5000 && ok(sa.esp) && sa.esp > 0 && sa.esp < 1000 && typeof sa.lados === 'string'
+        ? { altura: sa.altura, esp: sa.esp, lados: sa.lados.replace(/[^fted]/g, '').slice(0, 4) }
+        : undefined
+    tridi = { espessura: t.espessura, ...(saia && saia.lados ? { saia } : {}) }
+  }
+  return { id: o.id.slice(0, 100), nome: o.nome.slice(0, 200), ...(criterio.length ? { criterio } : {}), ...(tridi ? { tridi } : {}) }
 }
 
 function entidade(x: unknown): Entidade | null {
