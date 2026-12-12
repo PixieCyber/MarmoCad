@@ -3,8 +3,8 @@
 ### Desenhe a peça, defina a escala e saia com o projeto pronto para a produção.
 
 [![Status](https://img.shields.io/badge/status-em_desenvolvimento-8B5CF6?style=flat-square&labelColor=0B1020)](#jornada-em-sprints)
-[![Sprint](https://img.shields.io/badge/sprint-7_de_9_conclu%C3%ADda-1E1B4B?style=flat-square&labelColor=0B1020)](#jornada-em-sprints)
-[![Próximo](https://img.shields.io/badge/pr%C3%B3ximo-integra%C3%A7%C3%A3o_com_o_sistema-F59E0B?style=flat-square&labelColor=0B1020)](#jornada-em-sprints)
+[![Sprint](https://img.shields.io/badge/sprint-8_de_9_conclu%C3%ADda-1E1B4B?style=flat-square&labelColor=0B1020)](#jornada-em-sprints)
+[![Próximo](https://img.shields.io/badge/pr%C3%B3ximo-nuvem_na_AWS-F59E0B?style=flat-square&labelColor=0B1020)](#jornada-em-sprints)
 [![Dados](https://img.shields.io/badge/dados-no_navegador-1E1B4B?style=flat-square&labelColor=0B1020)](#salvamento-e-backup)
 [![Licença](https://img.shields.io/badge/licen%C3%A7a-todos_os_direitos_reservados-1E1B4B?style=flat-square&labelColor=0B1020)](#licença)
 
@@ -68,6 +68,35 @@ O MarmoCAD é um editor de desenhos técnicos 2D feito para quem trabalha com pe
 
 Os projetos ficam no navegador (IndexedDB), com salvamento automático. Como cada navegador guarda os seus próprios dados, o app tem backup: **Projetos → Baixar backup de todos** gera um arquivo `.json`, e **Restaurar backup** traz os projetos de volta sem apagar nada do que já existe. Arquivos danificados são recusados ou limpos antes de entrar.
 
+[![](assets/divider.svg)](#cadastro-da-marmoraria)
+
+## Cadastro da marmoraria
+
+[#cadastro-da-marmoraria](#cadastro-da-marmoraria)
+
+Em **Dados do projeto**, cliente, pedido, material e observações podem vir do cadastro de clientes e orçamentos da marmoraria. Escolher um cliente ou um orçamento preenche os campos, e todos continuam editáveis à mão. O botão **Desligar** solta o projeto do cadastro sem apagar o que já foi preenchido.
+
+O editor não conhece o sistema: ele pede os dados a uma *fonte*, registrada uma vez na inicialização do app (`src/modules/desenhos/integracao/fonte.ts`).
+
+```ts
+definirFonte({
+  rotulo: 'Cadastro da marmoraria',
+  marmoraria: () => 'Marmoraria Cesar Rangel',
+  listarClientes: async () => [{ id: 'c1', nome: 'Maria Souza' }],
+  listarOrcamentos: async (clienteId) => [
+    { id: 'o1', numero: '1042', clienteId: 'c1', material: 'Granito São Gabriel, 2 cm' },
+  ],
+})
+```
+
+O editor também aceita `orcamentoId` (abre ou cria o desenho daquele orçamento) e `aoEnviarPecas` (mostra o botão "Enviar ao plano de corte" na janela Exportar). Quem integra usa o componente `Editor`:
+
+```tsx
+<Editor fonte={minhaFonte} orcamentoId={id} aoVoltar={voltar} aoEnviarPecas={enviar} />
+```
+
+Sem fonte registrada, o app funciona sozinho: dá para digitar tudo ou importar um arquivo `.json` com clientes e orçamentos (o formato aparece na própria janela).
+
 [![](assets/divider.svg)](#stack-tecnológica)
 
 ## Stack tecnológica
@@ -99,6 +128,7 @@ src/modules/desenhos/
   tools/              Ferramentas de desenho
   pecas/catalogo.ts   Catálogo de peças prontas
   persistencia/       IndexedDB, autosave, backup e validação dos dados
+  integracao/         Fonte do cadastro de clientes e orçamentos (definirFonte)
   exportar/           Folha, PDF, PNG, CSV e lista de peças
   components/         Canvas, barra, painéis e janelas
 ```
@@ -129,7 +159,7 @@ Cada sprint termina com algo funcionando.
 | 05 | Peças prontas | Catálogo: bancada, lavatório, prateleira, soleira, peitoril, L e U | ✅ |
 | 06 | Projetos salvos | IndexedDB, dados do pedido e backup | ✅ |
 | 07 | Exportação | PDF com legenda, PNG e lista de peças para o plano de corte | ✅ |
-| 08 | Integração | Módulo dentro do sistema da marmoraria, com cliente e pedido | ![planejado](https://img.shields.io/badge/planejado-F59E0B?style=flat-square&labelColor=0B1020) |
+| 08 | Integração | Módulo dentro do sistema da marmoraria: rota `/desenhos`, cliente e orçamento do cadastro, peças enviadas ao plano de corte | ✅ |
 | 09 | Nuvem | Sincronização e autenticação na AWS | ![futuro](https://img.shields.io/badge/futuro-1E1B4B?style=flat-square&labelColor=0B1020) |
 
 [![](assets/divider.svg)](#como-rodar)
