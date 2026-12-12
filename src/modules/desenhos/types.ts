@@ -10,6 +10,8 @@ export type GrupoPeca = {
   nome: string
   /** Itens deixados "a critério do marmorista" nesta peça */
   criterio?: string[]
+  /** Dados para o desenho 3D (só a peça principal do catálogo): espessura da pedra e saia */
+  tridi?: { espessura: number; saia?: { altura: number; esp: number; lados: string } }
 }
 
 /** `zona`: o objeto marca a ÁREA MOLHADA da peça (retângulo ou polígono). O resto da peça é área seca. */

@@ -9,6 +9,7 @@ import { PainelPecas } from './PainelPecas'
 import { useDesenhoStore } from '../store'
 import { ESCALAS_EXPORTAR } from '../exportar/folha'
 import { ModalExportar } from './ModalExportar'
+import { ModalTridi } from './ModalTridi'
 import { ModalDados } from './ModalDados'
 import { ModalProjetos } from './ModalProjetos'
 import { useAtalhos } from '../useAtalhos'
@@ -95,6 +96,9 @@ export function Editor({ aoVoltar, orcamentoId, fonte, aoEnviarPecas }: EditorPr
           <h1 className="text-lg font-bold text-blue-600">MarmoCAD</h1>
           <button className={botao} onClick={() => abrirModal('projetos')}>
             Projetos
+          </button>
+          <button className={botao} onClick={() => abrirModal('tridi')} title="Ver as peças em 3D">
+            Ver em 3D
           </button>
           <button className={botao} onClick={() => abrirModal('exportar')} title="PDF, PNG e lista de peças">
             Exportar
@@ -200,6 +204,7 @@ export function Editor({ aoVoltar, orcamentoId, fonte, aoEnviarPecas }: EditorPr
         <ModalProjetos />
         <ModalDados />
         <ModalExportar />
+        <ModalTridi />
       </div>
     </HostProvider>
   )
