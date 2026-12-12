@@ -1123,6 +1123,22 @@ function comSaia(base: PecaCatalogo): PecaCatalogo {
         ...(BACIA_POR_LINHAS[base.id] && v.alturaCuba > 0 ? { bacia: { tipo: BACIA_POR_LINHAS[base.id], prof: v.alturaCuba } } : {}),
         ...(lados && altura > 0 ? { saia: { altura, esp, lados } } : {}),
       }
+      if (base.id === 'lav-chanfrado') {
+        // A saia (sob a frente da parte inteira) e o espelho (no fundo) são peças separadas no 2D, mas fazem parte do 3D
+        const e = espDe(v)
+        const sa = limitar(v.saia, 0, 2000)
+        const es = limitar(v.espelho, 0, 2000)
+        delete meta.cubaProf
+        delete meta.bacia
+        if (v.alturaCuba > 0) {
+          if (v.tipoCuba === 2) meta.bacia = { tipo: 'esculpida', prof: v.alturaCuba }
+          else meta.cubaProf = v.alturaCuba
+        }
+        if (sa > 0) meta.saia = { altura: sa, esp: e, lados: 'f' }
+        if (es > 0) meta.espelho = { altura: es, esp: e }
+        return itens.map((it, i) => (i === c.i ? { ...it, meta } : it))
+      }
+      if (base.id === 'peitoril' && v.pingadeira > 0) meta.pingadeira = v.pingadeira
       const saida = itens.map((it, i) => (i === c.i ? { ...it, meta } : it))
       if (!lados || altura <= 0) return saida
 
