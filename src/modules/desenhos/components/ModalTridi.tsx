@@ -81,19 +81,22 @@ function Conteudo({ desenho, fechar }: { desenho: Desenho; fechar: () => void })
         ctl.enableDamping = true
         ctl.update()
 
+        let ultimaVista: Vista = 'iso'
         const trocar = (para: THREE.PerspectiveCamera | THREE.OrthographicCamera) => {
           para.position.copy(cam.position)
           para.lookAt(ctl.target)
           para.zoom = 1
-          para.updateProjectionMatrix()
+          posicionarCamera(T, para, c, ultimaVista)
+          ctl.target.copy(c.caixa.getCenter(new T.Vector3()))
           cam = para
           ctl.object = para
           ctl.update()
         }
         api.current = {
           vista: (v) => {
+            ultimaVista = v
             posicionarCamera(T, cam, c, v)
-            ctl.target.copy(c.centro)
+            ctl.target.copy(c.caixa.getCenter(new T.Vector3()))
             ctl.update()
           },
           ortografica: (o) => trocar(o ? ortoCam : persp),
