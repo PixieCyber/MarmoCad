@@ -1,6 +1,7 @@
 import type { Desenho, Entidade, Retangulo, Polilinha } from '../types'
-import { areaComSinal, distPontoSegmento } from '../engine/geometry'
+import { areaComSinal, pontoNoPoligono, poligonoCruzado } from '../engine/geometry'
 import { limitesDe } from '../engine/selecao'
+import { duplicatasExatas } from '../engine/duplicadas'
 
 export type ItemPeca = {
   nome: string
@@ -28,7 +29,17 @@ export function textoAcabamento(borda?: number, lados?: string): string {
   return `${borda === 1 ? 'Boleado' : 'Chanfro 45°'}: ${onde[lados ?? 'ftde'] ?? 'todas as bordas'}`
 }
 
+/** Algo no desenho que merece conferência antes de exportar ou orçar. */
+export type AvisoDesenho = {
+  tipo: 'repetidas' | 'sem-area' | 'cruzado'
+  texto: string
+  /** true = o botão "Remover repetidas" resolve */
+  corrigivel?: boolean
+}
+
 export type ListaPecas = {
+  /** Avisos de conferência (objetos repetidos, formas sem área, polígonos com lados cruzados) */
+  avisos: AvisoDesenho[]
   itens: ItemPeca[]
   totalPecas: number
   areaTotal: number
@@ -38,8 +49,16 @@ export type ListaPecas = {
 
 type Contorno = Retangulo | Polilinha
 
+/** Área mínima (mm²) para valer como peça: abaixo disso é uma forma "achatada" (lados alinhados). */
+const AREA_MINIMA_MM2 = 1
+
+/** Retângulo ou polígono fechado com área de verdade (formas achatadas ou desfeitas não contam). */
 export const ehContorno = (e: Entidade): e is Contorno =>
-  e.tipo === 'retangulo' || (e.tipo === 'polilinha' && e.fechada && e.pontos.length >= 3)
+  (e.tipo === 'retangulo' || (e.tipo === 'polilinha' && e.fechada && e.pontos.length >= 3)) && areaMm2(e) >= AREA_MINIMA_MM2
+
+/** Formas fechadas sem área (ignoradas na lista e no 3D). */
+const semArea = (e: Entidade): boolean =>
+  (e.tipo === 'retangulo' || (e.tipo === 'polilinha' && e.fechada && e.pontos.length >= 3)) && areaMm2(e) < AREA_MINIMA_MM2
 
 /** Área de um contorno fechado em mm². */
 export function areaMm2(e: Entidade): number {
@@ -103,18 +122,6 @@ function molhadaMm2(contorno: Entidade, recortes: Entidade[], zonas: Entidade[])
     for (const r of recortes) total -= areaNaCaixa(pontosDe(r), caixa)
   }
   return Math.max(0, total)
-}
-
-/** Ponto dentro (ou sobre o contorno) de um polígono, por contagem de cruzamentos. */
-function pontoNoPoligono(p: P, poly: P[]): boolean {
-  let dentroDe = false
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i]
-    const b = poly[j]
-    if (distPontoSegmento(p, a, b) <= 0.01) return true
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) dentroDe = !dentroDe
-  }
-  return dentroDe
 }
 
 /** Os segmentos se cruzam de fato (não só se encostam nas pontas)? */
@@ -225,8 +232,24 @@ export function listaDePecas(d: Desenho): ListaPecas {
     else mapa.set(chave, { nome: b.nome, comprimento, largura, quantidade: 1, area, recortes: b.recortes.length, areaMolhada, areaSeca, criterio: b.criterio, acabamento: b.acabamento })
   }
 
+  const avisos: AvisoDesenho[] = []
+  const repetidas = duplicatasExatas(d.entidades.filter((e) => e.tipo !== 'cota')).length
+  if (repetidas > 0)
+    avisos.push({
+      tipo: 'repetidas',
+      texto: `${repetidas} objeto(s) estão repetidos, um exatamente em cima do outro. Uma peça repetida é contada duas vezes na lista e no orçamento.`,
+      corrigivel: true,
+    })
+  const achatadas = d.entidades.filter(semArea).length
+  if (achatadas > 0)
+    avisos.push({ tipo: 'sem-area', texto: `${achatadas} forma(s) fechada(s) sem área (lados alinhados ou polígono desfeito) foram ignoradas na lista e no 3D.` })
+  const cruzadas = d.entidades.filter((e) => e.tipo === 'polilinha' && e.fechada && poligonoCruzado(e.pontos)).length
+  if (cruzadas > 0)
+    avisos.push({ tipo: 'cruzado', texto: `${cruzadas} polígono(s) com lados que se cruzam: a área pode sair errada. Confira o contorno.` })
+
   const itens = [...mapa.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || b.comprimento - a.comprimento)
   return {
+    avisos,
     itens,
     totalPecas: itens.reduce((s, i) => s + i.quantidade, 0),
     areaTotal: itens.reduce((s, i) => s + i.area * i.quantidade, 0),

@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useDesenhoStore } from '../store'
 import { CRITERIOS_MARMORISTA } from '../pecas/catalogo'
 import { angulo, areaComSinal, distancia, fmt, perimetro } from '../engine/geometry'
 import { comprimentoArco, varredura } from '../engine/arco'
 import { valorCota } from '../engine/cotas'
-import type { Arco, Circulo, Cota, Entidade, Linha, Polilinha, Ponto, Retangulo } from '../types'
+import type { Arco, Circulo, Cota, Entidade, Linha, Polilinha, Ponto, Retangulo, Texto } from '../types'
 
 /** Campo numérico em mm: confirma ao sair do campo ou apertar Enter. */
 function Campo({
@@ -18,18 +18,15 @@ function Campo({
   unidade?: string
   onConfirmar: (n: number) => void
 }) {
-  const [texto, setTexto] = useState(fmt(valor))
-  const [foco, setFoco] = useState(false)
-
-  useEffect(() => {
-    if (!foco) setTexto(fmt(valor))
-  }, [valor, foco])
+  // Enquanto o campo não está em edição, mostra o valor do desenho (sem estado duplicado)
+  const [editado, setEditado] = useState<string | null>(null)
+  const cancelado = useRef(false)
+  const texto = editado ?? fmt(valor)
 
   function confirmar() {
-    if (texto === fmt(valor)) return
-    const n = parseFloat(texto.replace(',', '.'))
+    if (cancelado.current || editado === null || editado === fmt(valor)) return
+    const n = parseFloat(editado.replace(',', '.'))
     if (Number.isFinite(n)) onConfirmar(n)
-    else setTexto(fmt(valor))
   }
 
   return (
@@ -38,19 +35,20 @@ function Campo({
       <input
         value={texto}
         inputMode="decimal"
-        onChange={(e) => setTexto(e.target.value)}
+        onChange={(e) => setEditado(e.target.value)}
         onFocus={(e) => {
-          setFoco(true)
+          cancelado.current = false
+          setEditado(fmt(valor))
           e.target.select()
         }}
         onBlur={() => {
-          setFoco(false)
           confirmar()
+          setEditado(null)
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur()
           if (e.key === 'Escape') {
-            setTexto(fmt(valor))
+            cancelado.current = true
             e.currentTarget.blur()
           }
         }}
@@ -190,6 +188,30 @@ function CamposCota({ e, salvar }: { e: Cota; salvar: (n: Entidade) => void }) {
   )
 }
 
+function CamposTexto({ e, salvar, escala }: { e: Texto; salvar: (n: Entidade) => void; escala: number }) {
+  return (
+    <>
+      <label className="flex flex-col gap-1 text-xs">
+        <span className="text-slate-500">Texto</span>
+        <input
+          key={e.id}
+          defaultValue={e.texto}
+          maxLength={200}
+          aria-label="Texto"
+          onBlur={(ev) => ev.target.value.trim() && ev.target.value !== e.texto && salvar({ ...e, texto: ev.target.value })}
+          onKeyDown={(ev) => ev.key === 'Enter' && ev.currentTarget.blur()}
+          className="rounded border border-slate-300 px-2 py-1"
+        />
+      </label>
+      <Campo rotulo="Altura" valor={e.altura} onConfirmar={(n) => n > 0 && salvar({ ...e, altura: n })} />
+      <Info rotulo="No papel" valor={`${fmt(e.altura / escala)} mm`} />
+      <Campo rotulo="Ângulo" unidade="°" valor={e.angulo ?? 0} onConfirmar={(n) => salvar({ ...e, angulo: ((n % 360) + 360) % 360 || undefined })} />
+      <Campo rotulo="X" valor={e.pos.x} onConfirmar={(n) => salvar({ ...e, pos: { ...e.pos, x: n } })} />
+      <Campo rotulo="Y" valor={e.pos.y} onConfirmar={(n) => salvar({ ...e, pos: { ...e.pos, y: n } })} />
+    </>
+  )
+}
+
 const NOMES = {
   linha: 'Linha',
   retangulo: 'Retângulo',
@@ -197,6 +219,7 @@ const NOMES = {
   polilinha: 'Polilinha',
   arco: 'Arco',
   cota: 'Cota',
+  texto: 'Texto',
 } as const
 
 /** Painel de propriedades do(s) objeto(s) selecionado(s). */
@@ -212,6 +235,7 @@ export function Propriedades() {
   const definirCriterio = useDesenhoStore((s) => s.definirCriterio)
   const alternarZona = useDesenhoStore((s) => s.alternarZonaMolhada)
   const definir3d = useDesenhoStore((s) => s.definir3d)
+  const escala = useDesenhoStore((s) => s.desenho.escala)
 
   const [dx, setDx] = useState('0')
   const [dy, setDy] = useState('0')
@@ -270,18 +294,19 @@ export function Propriedades() {
       {unica?.tipo === 'polilinha' && <CamposPolilinha e={unica} salvar={salvar} />}
       {unica?.tipo === 'arco' && <CamposArco e={unica} salvar={salvar} />}
       {unica?.tipo === 'cota' && <CamposCota e={unica} salvar={salvar} />}
+      {unica?.tipo === 'texto' && <CamposTexto e={unica} salvar={salvar} escala={escala} />}
 
-      {sel.some((e) => e.tipo !== 'cota' && !e.peca) && (
+      {sel.some((e) => e.tipo !== 'cota' && e.tipo !== 'texto' && !e.peca) && (
         <div className="flex flex-col gap-2 border-t border-slate-200 pt-3">
           <span className="text-xs font-semibold text-slate-500">3D (Ver em 3D)</span>
           <Campo
             rotulo="Altura"
-            valor={sel.find((e) => e.tipo !== 'cota' && !e.peca)?.altura3d ?? 0}
+            valor={sel.find((e) => e.tipo !== 'cota' && e.tipo !== 'texto' && !e.peca)?.altura3d ?? 0}
             onConfirmar={(n) => definir3d(selecao, { altura: Math.max(0, n) })}
           />
           <Campo
             rotulo="Elevação"
-            valor={sel.find((e) => e.tipo !== 'cota' && !e.peca)?.elev3d ?? 0}
+            valor={sel.find((e) => e.tipo !== 'cota' && e.tipo !== 'texto' && !e.peca)?.elev3d ?? 0}
             onConfirmar={(n) => definir3d(selecao, { elev: n })}
           />
           <span className="text-[11px] text-slate-400">

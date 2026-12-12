@@ -20,6 +20,10 @@ const botao = 'rounded border border-slate-300 bg-white px-2.5 py-1 text-xs hove
 /** Lista de projetos salvos no navegador, com backup e restauração. */
 export function ModalProjetos() {
   const aberto = useDesenhoStore((s) => s.modal === 'projetos')
+  return aberto ? <ConteudoProjetos /> : null
+}
+
+function ConteudoProjetos() {
   const idAtual = useDesenhoStore((s) => s.desenho.id)
   const abrirModal = useDesenhoStore((s) => s.abrirModal)
 
@@ -39,15 +43,19 @@ export function ModalProjetos() {
   }, [])
 
   useEffect(() => {
-    if (aberto) {
-      setAviso(null)
-      setConfirmar(null)
-      setBusca('')
-      void recarregar()
+    let vivo = true
+    listarProjetos()
+      .then((l) => vivo && setLista(l))
+      .catch((e) => {
+        if (!vivo) return
+        setAviso({ tipo: 'erro', texto: e instanceof Error ? e.message : 'Não foi possível ler os projetos.' })
+        setLista([])
+      })
+    return () => {
+      vivo = false
     }
-  }, [aberto, recarregar])
+  }, [])
 
-  if (!aberto) return null
 
   /** Executa uma ação mostrando erro, se houver. */
   async function rodar(acao: () => Promise<void>, sucesso?: string, fechar = false) {

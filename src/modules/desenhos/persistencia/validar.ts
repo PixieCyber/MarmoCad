@@ -109,6 +109,13 @@ function entidade(x: unknown): Entidade | null {
       const b = ponto(o.p2)
       return a && b && ok(o.offset) ? { ...base, tipo: 'cota', p1: a, p2: b, offset: o.offset } : null
     }
+    case 'texto': {
+      const pos = ponto(o.pos)
+      const t = txt(o.texto, 200)
+      return pos && t.trim() && ok(o.altura) && o.altura > 0 && o.altura < 100000
+        ? { ...base, tipo: 'texto', pos, texto: t, altura: o.altura, ...(ok(o.angulo) && o.angulo % 360 !== 0 ? { angulo: ((o.angulo % 360) + 360) % 360 } : {}) }
+        : null
+    }
     default:
       return null
   }

@@ -75,6 +75,8 @@ export function Editor({ aoVoltar, orcamentoId, fonte, aoEnviarPecas }: EditorPr
   const podeDesfazer = useDesenhoStore((s) => s.passado.length > 0)
   const podeRefazer = useDesenhoStore((s) => s.futuro.length > 0)
   const nSel = useDesenhoStore((s) => s.selecao.length)
+  const aviso = useDesenhoStore((s) => s.aviso)
+  const alvoId = useDesenhoStore((s) => s.alvoId)
 
   const centro = { x: tamanho.w / 2, y: tamanho.h / 2 }
   const botao =
@@ -187,7 +189,14 @@ export function Editor({ aoVoltar, orcamentoId, fonte, aoEnviarPecas }: EditorPr
         </div>
 
         <footer className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-200 bg-white px-4 py-1 font-mono text-xs text-slate-600">
-          <span className="font-sans text-slate-700">{FERRAMENTAS[ferramenta].dica(rascunho.length > 0 ? rascunho.length : inicio ? 1 : 0)}</span>
+          {aviso && (
+            <span role="status" className="rounded bg-amber-100 px-2 py-0.5 font-sans font-semibold text-amber-900">
+              {aviso}
+            </span>
+          )}
+          <span className="font-sans text-slate-700">
+            {FERRAMENTAS[ferramenta].dica(rascunho.length > 0 ? rascunho.length : inicio || alvoId ? 1 : 0)}
+          </span>
           <span className="ml-auto flex items-center gap-3">
             <button className={toggle(snapAtivo)} onClick={alternarSnap} title="Snap (F3)">
               SNAP

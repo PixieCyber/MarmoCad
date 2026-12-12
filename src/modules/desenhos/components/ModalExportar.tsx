@@ -18,6 +18,7 @@ export function ModalExportar() {
   const abrirModal = useDesenhoStore((s) => s.abrirModal)
   const definirEscala = useDesenhoStore((s) => s.definirEscala)
   const definirFolha = useDesenhoStore((s) => s.definirFolha)
+  const removerDuplicadas = useDesenhoStore((s) => s.removerDuplicadas)
 
   const host = useHost()
   const tam: TamanhoFolha = d.folha === 'A3' ? 'A3' : 'A4'
@@ -72,6 +73,16 @@ export function ModalExportar() {
           </span>
         </div>
 
+        {lista.avisos.map((a) => (
+          <p key={a.tipo} role="alert" className="flex flex-wrap items-center gap-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            ⚠ {a.texto}
+            {a.corrigivel && (
+              <button className="rounded border border-amber-300 bg-white px-2 py-0.5 text-xs font-semibold hover:bg-amber-100" onClick={removerDuplicadas}>
+                Remover repetidas
+              </button>
+            )}
+          </p>
+        ))}
         {folha.vazio && <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">O desenho está vazio. Desenhe algo para exportar.</p>}
         {!folha.vazio && !folha.cabe && (
           <p className="flex flex-wrap items-center gap-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
