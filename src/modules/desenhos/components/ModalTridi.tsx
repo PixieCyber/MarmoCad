@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDesenhoStore } from '../store'
 import { Modal } from './Modal'
-import { modeloDoDesenho } from '../engine/modelo3d'
+import { modeloDoDesenho, temPecas3D } from '../engine/modelo3d'
 import type { Desenho } from '../types'
 
 /** Visualizador 3D: gira com o botão esquerdo, move com o direito e dá zoom com a roda. */
@@ -17,7 +17,7 @@ function Conteudo({ desenho, fechar }: { desenho: Desenho; fechar: () => void })
   const ref = useRef<HTMLDivElement>(null)
   const [erro, setErro] = useState('')
   const modelo = useMemo(() => modeloDoDesenho(desenho), [desenho])
-  const vazio = modelo.placas.length === 0
+  const vazio = !temPecas3D(modelo)
 
   useEffect(() => {
     if (vazio || !ref.current) return

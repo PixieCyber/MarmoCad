@@ -19,14 +19,36 @@ export type Placa3D = {
   /** Lados com acabamento (f, t, e, d); com os quatro, vale para todas as bordas do contorno */
   bordaLados: string
   /** Bacia desenhada por linhas: de apoio (sobe acima da pedra) ou esculpida (desce na pedra) */
-  bacia?: { tipo: 'apoio' | 'esculpida'; prof: number; boca: P[]; fundo: P[] | null; redonda: boolean }
+  bacia?: { tipo: 'apoio' | 'esculpida' | 'semi'; prof: number; boca: P[]; fundo: P[] | null; redonda: boolean }
   espessura: number
   saias: Saia[]
   /** Áreas molhadas já recortadas pelo contorno (com os furos que caem dentro delas) */
   molhadas: { contorno: P[]; furos: P[][] }[]
 }
 
-export type Modelo3D = { placas: Placa3D[]; material: string }
+/** Caixa de pedra (nicho): x e y da planta, z para cima, em mm. */
+export type Caixa3D = { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; parede?: boolean }
+
+export type Modelo3D = { placas: Placa3D[]; caixas: Caixa3D[]; material: string }
+
+export const temPecas3D = (m: Modelo3D) => m.placas.length > 0 || m.caixas.length > 0
+
+/** Nicho em pé: o canto da vista frontal vira o canto da frente; o fundo (parede) fica atrás. */
+function caixasDoNicho(n: { L: number; H: number; e: number; D: number; t: number; n: number }, ax: number, ay: number): Caixa3D[] {
+  const { L, H, e, D, t } = n
+  const Li = L - 2 * e
+  const Hi = H - 2 * e
+  const c = (Hi - n.n * t) / (n.n + 1)
+  const caixa = (x0: number, x1: number, z0: number, z1: number): Caixa3D => ({ x0: ax + x0, x1: ax + x1, y0: ay, y1: ay + D, z0, z1 })
+  return [
+    caixa(0, e, 0, H),
+    caixa(L - e, L, 0, H),
+    caixa(e, L - e, 0, e),
+    caixa(e, L - e, H - e, H),
+    ...Array.from({ length: n.n }, (_, k) => caixa(e, L - e, e + (k + 1) * c + k * t, e + (k + 1) * c + (k + 1) * t)),
+    { x0: ax + e, x1: ax + e + Li, y0: ay + D, y1: ay + D + 4, z0: e, z1: H - e, parede: true },
+  ]
+}
 
 const ESPESSURA_PADRAO = 20
 const TOL = 0.5
@@ -89,6 +111,7 @@ function molhadasDe(contorno: P[], furos: P[][], zonas: Entidade[]) {
 /** Monta o modelo 3D a partir do desenho: só peças do catálogo com dados 3D e polígonos fechados soltos. */
 export function modeloDoDesenho(d: Desenho): Modelo3D {
   const placas: Placa3D[] = []
+  const caixas: Caixa3D[] = []
   const grupos = new Map<string, { nome: string; tridi: NonNullable<NonNullable<Entidade['peca']>['tridi']>; es: Entidade[] }>()
   const soltas: Entidade[] = []
   const zonasSoltas: Entidade[] = []
@@ -104,6 +127,11 @@ export function modeloDoDesenho(d: Desenho): Modelo3D {
   }
 
   for (const g of grupos.values()) {
+    if (g.tridi.nicho) {
+      const b = g.es.filter((e) => e.tipo !== 'cota').map(limitesDe)
+      if (b.length) caixas.push(...caixasDoNicho(g.tridi.nicho, Math.min(...b.map((q) => q.minX)), Math.min(...b.map((q) => q.minY))))
+      continue
+    }
     const zonas = g.es.filter((e) => e.zona)
     const resto = g.es.filter((e) => !e.zona)
     const contornos = resto.filter(ehContorno)
@@ -160,5 +188,5 @@ export function modeloDoDesenho(d: Desenho): Modelo3D {
     const contorno = pontosDe(c)
     placas.push({ nome: 'Peça avulsa', contorno, furos, cubas: [], borda: 0, bordaLados: 'ftde', espessura: ESPESSURA_PADRAO, saias: [], molhadas: molhadasDe(contorno, furos, zonas) })
   }
-  return { placas, material: d.material ?? '' }
+  return { placas, caixas, material: d.material ?? '' }
 }
