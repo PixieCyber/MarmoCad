@@ -16,3 +16,8 @@ export function multiplos(min: number, max: number, passo: number): number[] {
   for (let k = ini; k <= fim && out.length < 3000; k++) out.push(k * passo)
   return out
 }
+
+/** Espaçamento dos números nas réguas: o menor passo que deixa os rótulos a pelo menos 60 px. */
+export function passoRotulo(zoom: number): number {
+  return PASSOS.find((p) => p * zoom >= 60) ?? PASSOS[PASSOS.length - 1]
+}

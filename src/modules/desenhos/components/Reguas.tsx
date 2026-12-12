@@ -1,4 +1,4 @@
-import { multiplos, passosDaGrade } from '../engine/grade'
+import { multiplos, passoRotulo, passosDaGrade } from '../engine/grade'
 import { mundoParaTela, telaParaMundo, type Viewport } from '../engine/viewport'
 import type { Ponto } from '../types'
 
@@ -8,7 +8,8 @@ export const REGUA_W = 36 // largura da régua esquerda (px)
 type Props = { w: number; h: number; viewport: Viewport; cursor: Ponto | null }
 
 export function Reguas({ w, h, viewport, cursor }: Props) {
-  const { menor, maior } = passosDaGrade(viewport.zoom)
+  const { menor } = passosDaGrade(viewport.zoom)
+  const rotulo = passoRotulo(viewport.zoom)
   const p0 = telaParaMundo({ x: 0, y: 0 }, viewport)
   const p1 = telaParaMundo({ x: w, y: h }, viewport)
 
@@ -27,7 +28,7 @@ export function Reguas({ w, h, viewport, cursor }: Props) {
       {xs.map((v) => {
         const x = mundoParaTela({ x: v, y: 0 }, viewport).x
         if (x < REGUA_W) return null
-        const grande = v % maior === 0
+        const grande = v % rotulo === 0
         return (
           <g key={`rx${v}`}>
             <line x1={x} x2={x} y1={grande ? 8 : 16} y2={REGUA_H} stroke="#64748b" strokeWidth={1} />
@@ -44,7 +45,7 @@ export function Reguas({ w, h, viewport, cursor }: Props) {
       {ys.map((v) => {
         const y = mundoParaTela({ x: 0, y: v }, viewport).y
         if (y < REGUA_H) return null
-        const grande = v % maior === 0
+        const grande = v % rotulo === 0
         return (
           <g key={`ry${v}`}>
             <line y1={y} y2={y} x1={grande ? 20 : 28} x2={REGUA_W} stroke="#64748b" strokeWidth={1} />

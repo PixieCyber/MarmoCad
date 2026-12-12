@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useDesenhoStore } from '../store'
 import { mundoParaTela, telaParaMundo } from '../engine/viewport'
+import { Entidades } from './Entidades'
+import { Previa } from './Previa'
 import { multiplos, passosDaGrade } from '../engine/grade'
 import { Reguas } from './Reguas'
 
@@ -11,11 +13,17 @@ export function Canvas() {
 
   const viewport = useDesenhoStore((s) => s.viewport)
   const cursor = useDesenhoStore((s) => s.cursor)
+  const entidades = useDesenhoStore((s) => s.desenho.entidades)
+  const ferramenta = useDesenhoStore((s) => s.ferramenta)
+  const moverPonteiro = useDesenhoStore((s) => s.moverPonteiro)
+  const sairDaArea = useDesenhoStore((s) => s.sairDaArea)
+  const clicar = useDesenhoStore((s) => s.clicar)
+  const cancelar = useDesenhoStore((s) => s.cancelar)
+  const espaco = useRef(false)
   const { w, h } = useDesenhoStore((s) => s.tamanho)
   const definirTamanho = useDesenhoStore((s) => s.definirTamanho)
   const panear = useDesenhoStore((s) => s.panear)
   const zoomEm = useDesenhoStore((s) => s.zoomEm)
-  const definirCursor = useDesenhoStore((s) => s.definirCursor)
 
   // Acompanha o tamanho da área de desenho
   useEffect(() => {
@@ -36,11 +44,32 @@ export function Canvas() {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const r = svg.getBoundingClientRect()
-      zoomEm({ x: e.clientX - r.left, y: e.clientY - r.top }, Math.exp(-e.deltaY * 0.0015))
+      const p = { x: e.clientX - r.left, y: e.clientY - r.top }
+      zoomEm(p, Math.exp(-e.deltaY * 0.0015))
+      moverPonteiro(p)
     }
     svg.addEventListener('wheel', onWheel, { passive: false })
     return () => svg.removeEventListener('wheel', onWheel)
-  }, [zoomEm])
+  }, [zoomEm, moverPonteiro])
+
+  // Barra de espaço: arrasta a vista temporariamente
+  useEffect(() => {
+    const abaixo = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        espaco.current = true
+        e.preventDefault()
+      }
+    }
+    const acima = (e: KeyboardEvent) => {
+      if (e.code === 'Space') espaco.current = false
+    }
+    window.addEventListener('keydown', abaixo)
+    window.addEventListener('keyup', acima)
+    return () => {
+      window.removeEventListener('keydown', abaixo)
+      window.removeEventListener('keyup', acima)
+    }
+  }, [])
 
   // Linhas da grade (um único path por tipo, para ficar leve)
   const grade = useMemo(() => {
@@ -73,19 +102,26 @@ export function Canvas() {
   }
 
   function aoPressionar(e: React.PointerEvent) {
-    // Botão esquerdo ou do meio: arrasta a vista (pan)
-    if (e.button !== 0 && e.button !== 1) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    arrastando.current = { x: e.clientX, y: e.clientY }
+    if (e.button === 2) return cancelar() // botão direito cancela
+
+    const arrastar = e.button === 1 || ferramenta === 'mao' || espaco.current
+    if (arrastar && (e.button === 0 || e.button === 1)) {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      arrastando.current = { x: e.clientX, y: e.clientY }
+      return
+    }
+    if (e.button === 0) {
+      moverPonteiro(posicao(e)) // garante o snap também em toque (sem mover antes)
+      clicar()
+    }
   }
 
   function aoMover(e: React.PointerEvent) {
-    const p = posicao(e)
-    definirCursor(telaParaMundo(p, viewport))
     if (arrastando.current) {
       panear(e.clientX - arrastando.current.x, e.clientY - arrastando.current.y)
       arrastando.current = { x: e.clientX, y: e.clientY }
     }
+    moverPonteiro(posicao(e))
   }
 
   function aoSoltar() {
@@ -98,11 +134,12 @@ export function Canvas() {
         ref={svgRef}
         width={w}
         height={h}
-        className={`absolute inset-0 touch-none ${arrastando.current ? 'cursor-grabbing' : 'cursor-crosshair'}`}
+        className={`absolute inset-0 touch-none ${arrastando.current ? 'cursor-grabbing' : ferramenta === 'mao' ? 'cursor-grab' : 'cursor-crosshair'}`}
         onPointerDown={aoPressionar}
         onPointerMove={aoMover}
         onPointerUp={aoSoltar}
-        onPointerLeave={() => definirCursor(null)}
+        onPointerLeave={sairDaArea}
+        onContextMenu={(e) => e.preventDefault()}
       >
         {/* Grade */}
         <path d={grade.menor} stroke="#e5e7eb" strokeWidth={1} fill="none" />
@@ -112,7 +149,8 @@ export function Canvas() {
         <line x1={0} x2={w} y1={origem.y} y2={origem.y} stroke="#ef4444" strokeWidth={1} opacity={0.7} />
         <line x1={origem.x} x2={origem.x} y1={0} y2={h} stroke="#22c55e" strokeWidth={1} opacity={0.7} />
 
-        {/* Aqui entrarão as entidades do desenho (Sprint 2) */}
+        <Entidades lista={entidades} viewport={viewport} />
+        <Previa />
 
         <Reguas w={w} h={h} viewport={viewport} cursor={cursor} />
       </svg>

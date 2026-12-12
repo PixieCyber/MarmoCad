@@ -1,0 +1,48 @@
+import { useDesenhoStore } from '../store'
+import { LISTA_FERRAMENTAS, type FerramentaId } from '../tools/ferramentas'
+
+const ICONES: Record<FerramentaId, React.ReactNode> = {
+  linha: <path d="M4 20L20 4" />,
+  retangulo: <rect x="4" y="6" width="16" height="12" />,
+  circulo: <circle cx="12" cy="12" r="8" />,
+  mao: <path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3" />,
+}
+
+/** Barra de ferramentas vertical. */
+export function Barra() {
+  const ferramenta = useDesenhoStore((s) => s.ferramenta)
+  const selecionar = useDesenhoStore((s) => s.selecionarFerramenta)
+
+  return (
+    <nav className="flex w-12 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2">
+      {LISTA_FERRAMENTAS.map((f) => {
+        const ativa = ferramenta === f.id
+        return (
+          <button
+            key={f.id}
+            onClick={() => selecionar(f.id)}
+            title={`${f.rotulo} (${f.atalho})`}
+            aria-label={f.rotulo}
+            aria-pressed={ativa}
+            className={`flex h-10 w-10 items-center justify-center rounded ${
+              ativa ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              {ICONES[f.id]}
+            </svg>
+          </button>
+        )
+      })}
+    </nav>
+  )
+}

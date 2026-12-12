@@ -2,7 +2,7 @@
 
 Editor de desenhos técnicos 2D para marmorarias, direto no navegador. Estilo CAD: escala, réguas, grade, snap e cotas. Pensado para ser fácil e intuitivo, e para virar um módulo do MarmorePro.
 
-> Status: em desenvolvimento (Sprint 1 concluída)
+> Status: em desenvolvimento (Sprint 2 concluída)
 
 ## Objetivo
 
@@ -73,10 +73,10 @@ Entrega: site no ar com tela inicial.
 Entrega: área de desenho com zoom, pan, grade e réguas.
 
 ### Sprint 2: Ferramentas básicas
-- [ ] Linha, retângulo e círculo
-- [ ] Snap na grade e nos pontos das entidades
-- [ ] Modo ortogonal
-- [ ] Digitar a medida exata ao desenhar
+- [x] Linha, retângulo e círculo
+- [x] Snap na grade e nos pontos das entidades
+- [x] Modo ortogonal
+- [x] Digitar a medida exata ao desenhar
 
 Entrega: é possível desenhar uma peça simples com medidas exatas.
 

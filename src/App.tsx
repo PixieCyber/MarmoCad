@@ -1,17 +1,33 @@
 import { Canvas } from './modules/desenhos/components/Canvas'
+import { Barra } from './modules/desenhos/components/Barra'
 import { useDesenhoStore } from './modules/desenhos/store'
+import { useAtalhos } from './modules/desenhos/useAtalhos'
 import { PX_POR_MM } from './modules/desenhos/engine/viewport'
+import { FERRAMENTAS } from './modules/desenhos/tools/ferramentas'
 
 export default function App() {
+  useAtalhos()
+
   const zoom = useDesenhoStore((s) => s.viewport.zoom)
-  const cursor = useDesenhoStore((s) => s.cursor)
+  const atual = useDesenhoStore((s) => s.atual)
   const tamanho = useDesenhoStore((s) => s.tamanho)
+  const ferramenta = useDesenhoStore((s) => s.ferramenta)
+  const inicio = useDesenhoStore((s) => s.inicio)
+  const ortogonal = useDesenhoStore((s) => s.ortogonal)
+  const snapAtivo = useDesenhoStore((s) => s.snapAtivo)
+  const qtd = useDesenhoStore((s) => s.desenho.entidades.length)
   const zoomEm = useDesenhoStore((s) => s.zoomEm)
   const enquadrar = useDesenhoStore((s) => s.enquadrar)
+  const alternarOrtogonal = useDesenhoStore((s) => s.alternarOrtogonal)
+  const alternarSnap = useDesenhoStore((s) => s.alternarSnap)
 
   const centro = { x: tamanho.w / 2, y: tamanho.h / 2 }
   const botao =
     'rounded border border-slate-300 bg-white px-3 py-1 text-sm hover:bg-slate-100 active:bg-slate-200'
+  const toggle = (ativo: boolean) =>
+    `rounded px-2 py-0.5 text-xs font-semibold ${
+      ativo ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
+    }`
 
   return (
     <div className="flex h-dvh flex-col bg-slate-50 text-slate-800">
@@ -30,14 +46,27 @@ export default function App() {
         </div>
       </header>
 
-      <main className="min-h-0 flex-1">
-        <Canvas />
-      </main>
+      <div className="flex min-h-0 flex-1">
+        <Barra />
+        <main className="min-w-0 flex-1">
+          <Canvas />
+        </main>
+      </div>
 
-      <footer className="flex gap-6 border-t border-slate-200 bg-white px-4 py-1 font-mono text-xs text-slate-600">
-        <span>X: {cursor ? cursor.x.toFixed(1) : '—'} mm</span>
-        <span>Y: {cursor ? cursor.y.toFixed(1) : '—'} mm</span>
-        <span className="ml-auto">Zoom: {Math.round((zoom / PX_POR_MM) * 100)}%</span>
+      <footer className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-200 bg-white px-4 py-1 font-mono text-xs text-slate-600">
+        <span className="font-sans text-slate-700">{FERRAMENTAS[ferramenta].dica(inicio !== null)}</span>
+        <span className="ml-auto flex items-center gap-3">
+          <button className={toggle(snapAtivo)} onClick={alternarSnap} title="Snap (F3)">
+            SNAP
+          </button>
+          <button className={toggle(ortogonal)} onClick={alternarOrtogonal} title="Ortogonal (F8)">
+            ORTO
+          </button>
+          <span>X: {atual ? atual.x.toFixed(1) : '—'}</span>
+          <span>Y: {atual ? atual.y.toFixed(1) : '—'}</span>
+          <span>{qtd} obj.</span>
+          <span>Zoom: {Math.round((zoom / PX_POR_MM) * 100)}%</span>
+        </span>
       </footer>
     </div>
   )
