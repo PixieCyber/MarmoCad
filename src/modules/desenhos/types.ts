@@ -24,7 +24,35 @@ export type Circulo = Base & {
   raio: number
 }
 
-export type Entidade = Linha | Retangulo | Circulo
+export type Polilinha = Base & {
+  tipo: 'polilinha'
+  pontos: Ponto[]
+  fechada: boolean
+}
+
+/** Arco de círculo: vai de anguloInicio a anguloFim no sentido anti-horário (graus). */
+export type Arco = Base & {
+  tipo: 'arco'
+  centro: Ponto
+  raio: number
+  anguloInicio: number
+  anguloFim: number
+}
+
+/**
+ * Cota linear alinhada: mede a distância entre p1 e p2.
+ * `offset` é a distância (mm) da linha de cota até a medida; positivo = lado esquerdo de p1→p2.
+ */
+export type Cota = Base & {
+  tipo: 'cota'
+  p1: Ponto
+  p2: Ponto
+  offset: number
+}
+
+export type Entidade = Linha | Retangulo | Circulo | Polilinha | Arco | Cota
+
+export type Folha = 'nenhuma' | 'A4' | 'A3'
 
 export type Desenho = {
   id: string
@@ -34,6 +62,8 @@ export type Desenho = {
   pedido: string
   /** Escala de impressão: 10 significa 1:10 */
   escala: number
+  /** Moldura da folha de impressão mostrada na tela (paisagem) */
+  folha: Folha
   entidades: Entidade[]
 }
 
@@ -45,6 +75,7 @@ export function novoDesenho(): Desenho {
     clienteId: '',
     pedido: '',
     escala: 10,
+    folha: 'nenhuma',
     entidades: [],
   }
 }

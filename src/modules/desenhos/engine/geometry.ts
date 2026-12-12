@@ -68,3 +68,25 @@ export function segmentoTocaCaixa(a: Ponto, b: Ponto, c: Caixa): boolean {
     segmentosSeCruzam(a, b, q4, q1)
   )
 }
+
+export function segmentosDe(pontos: Ponto[], fechada: boolean): [Ponto, Ponto][] {
+  const out: [Ponto, Ponto][] = []
+  for (let i = 0; i < pontos.length - 1; i++) out.push([pontos[i], pontos[i + 1]])
+  if (fechada && pontos.length > 2) out.push([pontos[pontos.length - 1], pontos[0]])
+  return out
+}
+
+export function perimetro(pontos: Ponto[], fechada: boolean): number {
+  return segmentosDe(pontos, fechada).reduce((soma, [a, b]) => soma + distancia(a, b), 0)
+}
+
+/** Área com sinal (fórmula de Gauss): positiva se os pontos estão em sentido anti-horário. */
+export function areaComSinal(pontos: Ponto[]): number {
+  let soma = 0
+  for (let i = 0; i < pontos.length; i++) {
+    const a = pontos[i]
+    const b = pontos[(i + 1) % pontos.length]
+    soma += a.x * b.y - b.x * a.y
+  }
+  return soma / 2
+}

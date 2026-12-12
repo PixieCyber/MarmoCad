@@ -2,7 +2,8 @@ import { useDesenhoStore } from '../store'
 import { mundoParaTela } from '../engine/viewport'
 import { FERRAMENTAS } from '../tools/ferramentas'
 import type { TipoSnap } from '../engine/snap'
-import type { Ponto } from '../types'
+import { fatorAnotacao } from '../engine/cotas'
+import type { Entidade, Ponto } from '../types'
 import { Forma } from './Entidades'
 
 function MarcadorSnap({ p, tipo }: { p: Ponto; tipo: TipoSnap }) {
@@ -22,27 +23,44 @@ export function Previa() {
   const viewport = useDesenhoStore((s) => s.viewport)
   const ferramenta = useDesenhoStore((s) => s.ferramenta)
   const inicio = useDesenhoStore((s) => s.inicio)
+  const rascunho = useDesenhoStore((s) => s.rascunho)
   const atual = useDesenhoStore((s) => s.atual)
   const snap = useDesenhoStore((s) => s.snap)
   const medida = useDesenhoStore((s) => s.medida)
+  const escala = useDesenhoStore((s) => s.desenho.escala)
 
   const ferr = FERRAMENTAS[ferramenta]
   if (!ferr.desenha) return null
 
+  const k = fatorAnotacao(escala, viewport.zoom)
+
   // Se há medida digitada, a prévia mostra o resultado dela
-  const fim = inicio && atual ? (medida ? ferr.aplicarMedida(inicio, atual, medida) ?? atual : atual) : null
-  const previa = inicio && fim ? ferr.criar(inicio, fim) : null
-  const rotulo = inicio && fim ? ferr.rotuloMedida(inicio, fim) : ''
+  let fim: Ponto | null = null
+  let previa: Entidade | null = null
+  let rotulo = ''
+  if (atual) {
+    if (ferr.multi && rascunho.length > 0) {
+      const m = ferr.multi
+      fim = medida && m.aplicarMedida ? (m.aplicarMedida(rascunho, atual, medida) ?? atual) : atual
+      previa = m.previa(rascunho, fim)
+      rotulo = m.rotulo(rascunho, fim)
+    } else if (inicio) {
+      fim = medida ? (ferr.aplicarMedida(inicio, atual, medida) ?? atual) : atual
+      previa = ferr.criar(inicio, fim)
+      rotulo = ferr.rotuloMedida(inicio, fim)
+    }
+  }
 
   const tela = fim ? mundoParaTela(fim, viewport) : null
   const linhas = [rotulo, medida ? `Digite: ${medida}▌` : ''].filter(Boolean)
   const largura = Math.max(...linhas.map((l) => l.length), 1) * 7.2 + 12
+  const pontosFixos = ferr.multi ? rascunho : inicio ? [inicio] : []
 
   return (
     <g pointerEvents="none">
       {previa && (
         <g stroke="#2563eb" strokeWidth={1.5} strokeDasharray="6 4" fill="rgba(37,99,235,0.06)">
-          <Forma e={previa} v={viewport} />
+          <Forma e={previa} v={viewport} k={k} cor="#2563eb" />
           {previa.tipo === 'circulo' && inicio && tela && (
             <line
               x1={mundoParaTela(inicio, viewport).x}
@@ -55,14 +73,10 @@ export function Previa() {
         </g>
       )}
 
-      {inicio && (
-        <circle
-          cx={mundoParaTela(inicio, viewport).x}
-          cy={mundoParaTela(inicio, viewport).y}
-          r={3}
-          fill="#2563eb"
-        />
-      )}
+      {pontosFixos.map((p, i) => {
+        const t = mundoParaTela(p, viewport)
+        return <circle key={i} cx={t.x} cy={t.y} r={3} fill="#2563eb" />
+      })}
 
       {snap && <MarcadorSnap p={mundoParaTela(snap.ponto, viewport)} tipo={snap.tipo} />}
 

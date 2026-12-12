@@ -2,7 +2,7 @@
 
 Editor de desenhos técnicos 2D para marmorarias, direto no navegador. Estilo CAD: escala, réguas, grade, snap e cotas. Pensado para ser fácil e intuitivo, e para virar um módulo do MarmorePro.
 
-> Status: em desenvolvimento (Sprint 3 concluída)
+> Status: em desenvolvimento (Sprint 4 concluída)
 
 ## Objetivo
 
@@ -89,9 +89,13 @@ Entrega: é possível desenhar uma peça simples com medidas exatas.
 Entrega: desenhos podem ser corrigidos sem refazer.
 
 ### Sprint 4: Cotas e escala
-- [ ] Cotas lineares
-- [ ] Escolha de escala (1:1, 1:5, 1:10, 1:20, 1:50)
-- [ ] Polilinha e arco
+- [x] Cotas lineares
+- [x] Escolha de escala (1:1, 1:5, 1:10, 1:20, 1:50)
+- [x] Polilinha e arco
+
+- [x] Cotas automáticas (linha, retângulo, polilinha e círculo)
+- [x] Moldura da folha (A4/A3) na escala escolhida
+- [x] Área e perímetro no painel de propriedades
 
 Entrega: desenho cotado e com escala.
 

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useDesenhoStore } from '../store'
-import { angulo, distancia, fmt } from '../engine/geometry'
-import type { Circulo, Entidade, Linha, Ponto, Retangulo } from '../types'
+import { angulo, areaComSinal, distancia, fmt, perimetro } from '../engine/geometry'
+import { comprimentoArco, varredura } from '../engine/arco'
+import { valorCota } from '../engine/cotas'
+import type { Arco, Circulo, Cota, Entidade, Linha, Polilinha, Ponto, Retangulo } from '../types'
 
 /** Campo numérico em mm: confirma ao sair do campo ou apertar Enter. */
 function Campo({
@@ -58,6 +60,18 @@ function Campo({
   )
 }
 
+/** Linha só de leitura (valor calculado). */
+function Info({ rotulo, valor }: { rotulo: string; valor: string }) {
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span className="w-20 shrink-0 text-slate-500">{rotulo}</span>
+      <span className="flex-1 text-right font-mono text-slate-700">{valor}</span>
+    </div>
+  )
+}
+
+const m2 = (mm2: number) => `${(Math.abs(mm2) / 1e6).toFixed(3)} m²`
+
 function CamposLinha({ e, salvar }: { e: Linha; salvar: (n: Entidade) => void }) {
   const comp = distancia(e.inicio, e.fim)
   const ang = angulo(e.inicio, e.fim)
@@ -94,6 +108,8 @@ function CamposRetangulo({ e, salvar }: { e: Retangulo; salvar: (n: Entidade) =>
       <Campo rotulo="Canto Y" valor={y} onConfirmar={(n) => refazer(x, n, w, h)} />
       <Campo rotulo="Largura" valor={w} onConfirmar={(n) => Math.abs(n) > 0 && refazer(x, y, Math.abs(n), h)} />
       <Campo rotulo="Altura" valor={h} onConfirmar={(n) => Math.abs(n) > 0 && refazer(x, y, w, Math.abs(n))} />
+      <Info rotulo="Área" valor={m2(w * h)} />
+      <Info rotulo="Perímetro" valor={`${fmt(2 * (w + h))} mm`} />
     </>
   )
 }
@@ -109,11 +125,78 @@ function CamposCirculo({ e, salvar }: { e: Circulo; salvar: (n: Entidade) => voi
         valor={e.raio * 2}
         onConfirmar={(n) => Math.abs(n) > 0 && salvar({ ...e, raio: Math.abs(n) / 2 })}
       />
+      <Info rotulo="Área" valor={m2(Math.PI * e.raio * e.raio)} />
+      <Info rotulo="Circunferência" valor={`${fmt(2 * Math.PI * e.raio)} mm`} />
     </>
   )
 }
 
-const NOMES = { linha: 'Linha', retangulo: 'Retângulo', circulo: 'Círculo' } as const
+function CamposPolilinha({ e, salvar }: { e: Polilinha; salvar: (n: Entidade) => void }) {
+  const mudar = (i: number, p: Ponto) =>
+    salvar({ ...e, pontos: e.pontos.map((q, j) => (j === i ? p : q)) })
+  return (
+    <>
+      <Info rotulo="Vértices" valor={String(e.pontos.length)} />
+      <Info rotulo="Comprimento" valor={`${fmt(perimetro(e.pontos, e.fechada))} mm`} />
+      {e.fechada && <Info rotulo="Área" valor={m2(areaComSinal(e.pontos))} />}
+      <label className="flex items-center gap-2 text-xs">
+        <input
+          type="checkbox"
+          checked={e.fechada}
+          disabled={e.pontos.length < 3}
+          onChange={(ev) => salvar({ ...e, fechada: ev.target.checked })}
+        />
+        Fechada
+      </label>
+      <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+        {e.pontos.map((p, i) => (
+          <div key={i} className="flex flex-col gap-1">
+            <Campo rotulo={`P${i + 1} X`} valor={p.x} onConfirmar={(n) => mudar(i, { ...p, x: n })} />
+            <Campo rotulo={`P${i + 1} Y`} valor={p.y} onConfirmar={(n) => mudar(i, { ...p, y: n })} />
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
+const norm360 = (g: number) => ((g % 360) + 360) % 360
+
+function CamposArco({ e, salvar }: { e: Arco; salvar: (n: Entidade) => void }) {
+  return (
+    <>
+      <Campo rotulo="Centro X" valor={e.centro.x} onConfirmar={(n) => salvar({ ...e, centro: { ...e.centro, x: n } })} />
+      <Campo rotulo="Centro Y" valor={e.centro.y} onConfirmar={(n) => salvar({ ...e, centro: { ...e.centro, y: n } })} />
+      <Campo rotulo="Raio" valor={e.raio} onConfirmar={(n) => Math.abs(n) > 0 && salvar({ ...e, raio: Math.abs(n) })} />
+      <Campo rotulo="Ângulo inicial" unidade="°" valor={e.anguloInicio} onConfirmar={(n) => salvar({ ...e, anguloInicio: norm360(n) })} />
+      <Campo rotulo="Ângulo final" unidade="°" valor={e.anguloFim} onConfirmar={(n) => salvar({ ...e, anguloFim: norm360(n) })} />
+      <Info rotulo="Abertura" valor={`${fmt(varredura(e))}°`} />
+      <Info rotulo="Comprimento" valor={`${fmt(comprimentoArco(e))} mm`} />
+    </>
+  )
+}
+
+function CamposCota({ e, salvar }: { e: Cota; salvar: (n: Entidade) => void }) {
+  return (
+    <>
+      <Info rotulo="Medida" valor={`${fmt(valorCota(e))} mm`} />
+      <Campo rotulo="Distância" valor={e.offset} onConfirmar={(n) => salvar({ ...e, offset: n })} />
+      <Campo rotulo="P1 X" valor={e.p1.x} onConfirmar={(n) => salvar({ ...e, p1: { ...e.p1, x: n } })} />
+      <Campo rotulo="P1 Y" valor={e.p1.y} onConfirmar={(n) => salvar({ ...e, p1: { ...e.p1, y: n } })} />
+      <Campo rotulo="P2 X" valor={e.p2.x} onConfirmar={(n) => salvar({ ...e, p2: { ...e.p2, x: n } })} />
+      <Campo rotulo="P2 Y" valor={e.p2.y} onConfirmar={(n) => salvar({ ...e, p2: { ...e.p2, y: n } })} />
+    </>
+  )
+}
+
+const NOMES = {
+  linha: 'Linha',
+  retangulo: 'Retângulo',
+  circulo: 'Círculo',
+  polilinha: 'Polilinha',
+  arco: 'Arco',
+  cota: 'Cota',
+} as const
 
 /** Painel de propriedades do(s) objeto(s) selecionado(s). */
 export function Propriedades() {
@@ -123,6 +206,7 @@ export function Propriedades() {
   const moverSelecao = useDesenhoStore((s) => s.moverSelecao)
   const duplicar = useDesenhoStore((s) => s.duplicar)
   const apagar = useDesenhoStore((s) => s.apagarSelecao)
+  const cotar = useDesenhoStore((s) => s.cotarSelecao)
 
   const [dx, setDx] = useState('0')
   const [dy, setDy] = useState('0')
@@ -137,6 +221,7 @@ export function Propriedades() {
   }
   const botao = 'rounded border border-slate-300 bg-white px-3 py-1 text-sm hover:bg-slate-100'
   const salvar = (n: Entidade) => atualizar(n.id, n)
+  const cotavel = sel.some((e) => ['linha', 'retangulo', 'polilinha', 'circulo'].includes(e.tipo))
 
   return (
     <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-slate-200 bg-white p-3">
@@ -147,6 +232,9 @@ export function Propriedades() {
       {unica?.tipo === 'linha' && <CamposLinha e={unica} salvar={salvar} />}
       {unica?.tipo === 'retangulo' && <CamposRetangulo e={unica} salvar={salvar} />}
       {unica?.tipo === 'circulo' && <CamposCirculo e={unica} salvar={salvar} />}
+      {unica?.tipo === 'polilinha' && <CamposPolilinha e={unica} salvar={salvar} />}
+      {unica?.tipo === 'arco' && <CamposArco e={unica} salvar={salvar} />}
+      {unica?.tipo === 'cota' && <CamposCota e={unica} salvar={salvar} />}
 
       <div className="flex flex-col gap-2 border-t border-slate-200 pt-3">
         <span className="text-xs font-semibold text-slate-500">Mover por</span>
@@ -176,6 +264,15 @@ export function Propriedades() {
           Mover
         </button>
       </div>
+
+      {cotavel && (
+        <div className="flex flex-col gap-1 border-t border-slate-200 pt-3">
+          <button className={botao} onClick={cotar} title="Cria as cotas dos objetos selecionados">
+            Cotar automaticamente
+          </button>
+          <span className="text-[11px] text-slate-400">Linha, retângulo, polilinha e círculo</span>
+        </div>
+      )}
 
       <div className="flex gap-2 border-t border-slate-200 pt-3">
         <button className={botao} onClick={duplicar} title="Duplicar (Ctrl+D)">

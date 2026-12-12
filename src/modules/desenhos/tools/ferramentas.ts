@@ -1,7 +1,33 @@
 import type { Entidade, Ponto } from '../types'
 import { angulo, distancia, fmt } from '../engine/geometry'
+import { arcoDe3Pontos, varredura } from '../engine/arco'
+import { offsetParaPonto } from '../engine/cotas'
 
-export type FerramentaId = 'selecionar' | 'mao' | 'linha' | 'retangulo' | 'circulo'
+export type FerramentaId =
+  | 'selecionar'
+  | 'mao'
+  | 'linha'
+  | 'polilinha'
+  | 'retangulo'
+  | 'circulo'
+  | 'arco'
+  | 'cota'
+
+/** Ferramentas que precisam de vários cliques (polilinha, arco, cota). */
+export type Multi = {
+  /** true = número de pontos livre (polilinha), termina com Enter */
+  aberto: boolean
+  /** Quantos cliques concluem a entidade (ignorado se aberto) */
+  total: number
+  /** Entidade mostrada como prévia, com os pontos já fixados + o ponto atual */
+  previa: (pontos: Ponto[], atual: Ponto) => Entidade | null
+  /** Entidade final, no último clique */
+  finalizar: (pontos: Ponto[], ultimo: Ponto) => Entidade | null
+  /** Transforma o que foi digitado em um ponto */
+  aplicarMedida?: (pontos: Ponto[], ref: Ponto, texto: string) => Ponto | null
+  /** Texto da medida mostrada junto ao mouse */
+  rotulo: (pontos: Ponto[], atual: Ponto) => string
+}
 
 export type Ferramenta = {
   id: FerramentaId
@@ -11,13 +37,15 @@ export type Ferramenta = {
   desenha: boolean
   /** true = depois de criar, o ponto final vira o inicial (ex.: linha) */
   encadeia: boolean
-  dica: (iniciou: boolean) => string
-  /** Cria a entidade a partir do 1º ponto e do ponto final */
+  /** Dica do rodapé. passo = quantos pontos já foram fixados */
+  dica: (passo: number) => string
+  /** Cria a entidade a partir do 1º ponto e do ponto final (ferramentas de 2 pontos) */
   criar: (a: Ponto, b: Ponto) => Entidade | null
   /** Calcula o ponto final a partir do que foi digitado (ex.: "500" ou "500x300") */
   aplicarMedida: (a: Ponto, ref: Ponto, texto: string) => Ponto | null
   /** Texto da medida mostrada junto ao mouse */
   rotuloMedida: (a: Ponto, b: Ponto) => string
+  multi?: Multi
 }
 
 const MIN = 0.01
@@ -41,29 +69,42 @@ function direcao(a: Ponto, ref: Ponto): Ponto {
 
 const nova = () => crypto.randomUUID()
 
-const mao: Ferramenta = {
-  id: 'mao',
-  rotulo: 'Mover vista',
-  atalho: 'M',
-  desenha: false,
+/** Ferramentas de vários cliques não usam os campos de 2 pontos. */
+const semDoisPontos = {
   encadeia: false,
-  dica: () => 'Arraste para mover a vista. A roda do mouse dá zoom.',
   criar: () => null,
   aplicarMedida: () => null,
   rotuloMedida: () => '',
 }
 
+/** Comprimento digitado na direção do mouse (ou "dx x dy"), a partir de `a`. */
+function pontoPorComprimento(a: Ponto, ref: Ponto, texto: string): Ponto | null {
+  const { numeros } = lerNumeros(texto)
+  if (numeros.length >= 2) return { x: a.x + numeros[0], y: a.y + numeros[1] }
+  if (numeros.length === 1) {
+    const d = direcao(a, ref)
+    return { x: a.x + d.x * numeros[0], y: a.y + d.y * numeros[0] }
+  }
+  return null
+}
+
 const selecionar: Ferramenta = {
+  ...semDoisPontos,
   id: 'selecionar',
   rotulo: 'Selecionar',
   atalho: 'S',
   desenha: false,
-  encadeia: false,
   dica: () =>
     'Clique para selecionar, arraste o objeto para mover ou arraste no vazio para selecionar com caixa (Shift soma). Delete apaga.',
-  criar: () => null,
-  aplicarMedida: () => null,
-  rotuloMedida: () => '',
+}
+
+const mao: Ferramenta = {
+  ...semDoisPontos,
+  id: 'mao',
+  rotulo: 'Mover vista',
+  atalho: 'M',
+  desenha: false,
+  dica: () => 'Arraste para mover a vista. A roda do mouse dá zoom.',
 }
 
 const linha: Ferramenta = {
@@ -72,22 +113,42 @@ const linha: Ferramenta = {
   atalho: 'L',
   desenha: true,
   encadeia: true,
-  dica: (iniciou) =>
-    iniciou
+  dica: (passo) =>
+    passo > 0
       ? 'Clique no ponto final ou digite o comprimento e Enter (ex.: 800 ou 800x300). Esc termina.'
       : 'Clique no ponto inicial da linha.',
   criar: (a, b) =>
     distancia(a, b) < MIN ? null : { id: nova(), tipo: 'linha', inicio: a, fim: b },
-  aplicarMedida: (a, ref, texto) => {
-    const { numeros } = lerNumeros(texto)
-    if (numeros.length >= 2) return { x: a.x + numeros[0], y: a.y + numeros[1] }
-    if (numeros.length === 1) {
-      const d = direcao(a, ref)
-      return { x: a.x + d.x * numeros[0], y: a.y + d.y * numeros[0] }
-    }
-    return null
-  },
+  aplicarMedida: pontoPorComprimento,
   rotuloMedida: (a, b) => `${fmt(distancia(a, b))} mm · ${fmt(angulo(a, b))}°`,
+}
+
+const polilinha: Ferramenta = {
+  ...semDoisPontos,
+  id: 'polilinha',
+  rotulo: 'Polilinha',
+  atalho: 'P',
+  desenha: true,
+  dica: (passo) =>
+    passo > 0
+      ? 'Clique nos próximos pontos ou digite o comprimento. Enter termina, C fecha, Esc cancela.'
+      : 'Clique no primeiro ponto da polilinha.',
+  multi: {
+    aberto: true,
+    total: 0,
+    previa: (pontos, atual) =>
+      pontos.length === 0
+        ? null
+        : { id: 'previa', tipo: 'polilinha', pontos: [...pontos, atual], fechada: false },
+    finalizar: (pontos) =>
+      pontos.length < 2 ? null : { id: nova(), tipo: 'polilinha', pontos, fechada: false },
+    aplicarMedida: (pontos, ref, texto) =>
+      pontos.length ? pontoPorComprimento(pontos[pontos.length - 1], ref, texto) : null,
+    rotulo: (pontos, atual) => {
+      const ultimo = pontos[pontos.length - 1]
+      return ultimo ? `${fmt(distancia(ultimo, atual))} mm · ${fmt(angulo(ultimo, atual))}°` : ''
+    },
+  },
 }
 
 const retangulo: Ferramenta = {
@@ -96,8 +157,8 @@ const retangulo: Ferramenta = {
   atalho: 'R',
   desenha: true,
   encadeia: false,
-  dica: (iniciou) =>
-    iniciou
+  dica: (passo) =>
+    passo > 0
       ? 'Clique no canto oposto ou digite largura x altura e Enter (ex.: 2000x600).'
       : 'Clique no primeiro canto do retângulo.',
   criar: (a, b) =>
@@ -121,8 +182,8 @@ const circulo: Ferramenta = {
   atalho: 'C',
   desenha: true,
   encadeia: false,
-  dica: (iniciou) =>
-    iniciou
+  dica: (passo) =>
+    passo > 0
       ? 'Clique para definir o raio ou digite o raio e Enter (d300 = diâmetro de 300).'
       : 'Clique no centro do círculo.',
   criar: (a, b) =>
@@ -140,11 +201,120 @@ const circulo: Ferramenta = {
   },
 }
 
+const arco: Ferramenta = {
+  ...semDoisPontos,
+  id: 'arco',
+  rotulo: 'Arco',
+  atalho: 'A',
+  desenha: true,
+  dica: (passo) =>
+    passo === 0
+      ? 'Clique no ponto inicial do arco.'
+      : passo === 1
+        ? 'Clique num ponto qualquer sobre o arco.'
+        : 'Clique no ponto final do arco.',
+  multi: {
+    aberto: false,
+    total: 3,
+    previa: (pontos, atual) => {
+      if (pontos.length === 1)
+        return { id: 'previa', tipo: 'linha', inicio: pontos[0], fim: atual }
+      if (pontos.length === 2) {
+        const a = arcoDe3Pontos(pontos[0], pontos[1], atual)
+        if (a) return { ...a, id: 'previa' }
+        return { id: 'previa', tipo: 'linha', inicio: pontos[0], fim: atual }
+      }
+      return null
+    },
+    finalizar: (pontos, ultimo) =>
+      pontos.length === 2 ? arcoDe3Pontos(pontos[0], pontos[1], ultimo) : null,
+    rotulo: (pontos, atual) => {
+      if (pontos.length === 2) {
+        const a = arcoDe3Pontos(pontos[0], pontos[1], atual)
+        if (a) return `R ${fmt(a.raio)} mm · ${fmt(varredura(a))}°`
+      }
+      return pontos.length ? `${fmt(distancia(pontos[0], atual))} mm` : ''
+    },
+  },
+}
+
+const cota: Ferramenta = {
+  ...semDoisPontos,
+  id: 'cota',
+  rotulo: 'Cota',
+  atalho: 'D',
+  desenha: true,
+  dica: (passo) =>
+    passo === 0
+      ? 'Clique no 1º ponto a medir.'
+      : passo === 1
+        ? 'Clique no 2º ponto a medir. ORTO trava na horizontal ou vertical.'
+        : 'Clique onde a cota fica ou digite a distância e Enter.',
+  multi: {
+    aberto: false,
+    total: 3,
+    previa: (pontos, atual) => {
+      if (pontos.length === 1)
+        return { id: 'previa', tipo: 'linha', inicio: pontos[0], fim: atual }
+      if (pontos.length === 2)
+        return {
+          id: 'previa',
+          tipo: 'cota',
+          p1: pontos[0],
+          p2: pontos[1],
+          offset: offsetParaPonto(pontos[0], pontos[1], atual),
+        }
+      return null
+    },
+    finalizar: (pontos, ultimo) =>
+      pontos.length === 2 && distancia(pontos[0], pontos[1]) >= MIN
+        ? {
+            id: nova(),
+            tipo: 'cota',
+            p1: pontos[0],
+            p2: pontos[1],
+            offset: offsetParaPonto(pontos[0], pontos[1], ultimo),
+          }
+        : null,
+    // Digitar um número define a distância da linha de cota (do lado onde o mouse está)
+    aplicarMedida: (pontos, ref, texto) => {
+      if (pontos.length !== 2) return null
+      const { numeros } = lerNumeros(texto)
+      if (numeros.length === 0) return null
+      const [p1, p2] = pontos
+      const len = distancia(p1, p2)
+      if (len < MIN) return null
+      const lado = offsetParaPonto(p1, p2, ref) < 0 ? -1 : 1
+      const d = Math.abs(numeros[0]) * lado
+      const nx = -(p2.y - p1.y) / len
+      const ny = (p2.x - p1.x) / len
+      return { x: p1.x + nx * d, y: p1.y + ny * d }
+    },
+    rotulo: (pontos, atual) => {
+      if (pontos.length === 1) return `${fmt(distancia(pontos[0], atual))} mm`
+      if (pontos.length === 2) return `${fmt(distancia(pontos[0], pontos[1]))} mm`
+      return ''
+    },
+  },
+}
+
 export const FERRAMENTAS: Record<FerramentaId, Ferramenta> = {
   selecionar,
   mao,
   linha,
+  polilinha,
   retangulo,
   circulo,
+  arco,
+  cota,
 }
-export const LISTA_FERRAMENTAS: Ferramenta[] = [selecionar, linha, retangulo, circulo, mao]
+export const LISTA_FERRAMENTAS: Ferramenta[] = [
+  selecionar,
+  linha,
+  polilinha,
+  retangulo,
+  circulo,
+  arco,
+  cota,
+  mao,
+]

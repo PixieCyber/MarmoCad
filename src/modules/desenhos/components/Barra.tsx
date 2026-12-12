@@ -4,6 +4,9 @@ import { LISTA_FERRAMENTAS, type FerramentaId } from '../tools/ferramentas'
 const ICONES: Record<FerramentaId, React.ReactNode> = {
   selecionar: <path d="M5 3l14 7-6 2-2 6z" />,
   linha: <path d="M4 20L20 4" />,
+  polilinha: <path d="M4 19L9 8L14 15L20 5" />,
+  arco: <path d="M4 19C4 8 20 8 20 19" />,
+  cota: <path d="M4 7v10M20 7v10M4 12h16M4 12l3-2M4 12l3 2M20 12l-3-2M20 12l-3 2" />,
   retangulo: <rect x="4" y="6" width="16" height="12" />,
   circulo: <circle cx="12" cy="12" r="8" />,
   mao: <path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3" />,

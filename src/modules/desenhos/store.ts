@@ -1,8 +1,8 @@
 import { create } from 'zustand'
-import { novoDesenho, type Desenho, type Entidade, type Ponto } from './types'
+import { novoDesenho, type Cota, type Desenho, type Entidade, type Folha, type Polilinha, type Ponto } from './types'
 import { mover, telaParaMundo, zoomNoPonto, type Viewport } from './engine/viewport'
 import { calcularSnap, type TipoSnap } from './engine/snap'
-import { caixaDe, ortogonalizar } from './engine/geometry'
+import { areaComSinal, caixaDe, distancia, ortogonalizar } from './engine/geometry'
 import { dentroDaCaixa, entidadeNoPonto, tocaCaixa, transladar } from './engine/selecao'
 import { FERRAMENTAS, type FerramentaId } from './tools/ferramentas'
 
@@ -27,6 +27,8 @@ type Estado = {
   snap: { ponto: Ponto; tipo: TipoSnap } | null
   /** Primeiro ponto da entidade em desenho (null = nada em andamento) */
   inicio: Ponto | null
+  /** Pontos já fixados nas ferramentas de vários cliques (polilinha, arco, cota) */
+  rascunho: Ponto[]
   /** Medida digitada pelo teclado */
   medida: string
 
@@ -58,6 +60,10 @@ type Estado = {
   apagarChar: () => void
   confirmarMedida: () => void
   cancelar: () => void
+  fecharPolilinha: () => void
+  definirEscala: (escala: number) => void
+  definirFolha: (folha: Folha) => void
+  cotarSelecao: () => void
 
   pressionarSelecao: (soma: boolean) => void
   soltarSelecao: () => void
@@ -105,6 +111,45 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     set({ inicio: ent && ferr.encadeia ? fim : null, medida: '' })
   }
 
+  const limpar = { rascunho: [] as Ponto[], inicio: null, medida: '' }
+
+  /** Termina a polilinha em andamento (aberta ou fechada). */
+  function finalizarPolilinha(fechada: boolean) {
+    const s = get()
+    if (s.rascunho.length < 2) {
+      set(limpar)
+      return
+    }
+    const ent: Polilinha = {
+      id: crypto.randomUUID(),
+      tipo: 'polilinha',
+      pontos: s.rascunho,
+      fechada: fechada && s.rascunho.length >= 3,
+    }
+    mutar((l) => [...l, ent])
+    set(limpar)
+  }
+
+  /** Fixa um ponto numa ferramenta de vários cliques. */
+  function colocarPonto(p: Ponto) {
+    const s = get()
+    const m = FERRAMENTAS[s.ferramenta].multi
+    if (!m) return
+    const r = s.rascunho
+
+    if (m.aberto) {
+      if (r.length === 0) return set({ rascunho: [p], inicio: p, medida: '' })
+      if (distancia(p, r[r.length - 1]) < 0.01) return finalizarPolilinha(false) // clicar no mesmo ponto termina
+      if (r.length >= 3 && distancia(p, r[0]) < 0.01) return finalizarPolilinha(true) // clicar no 1º ponto fecha
+      return set({ rascunho: [...r, p], inicio: p, medida: '' })
+    }
+
+    if (r.length < m.total - 1) return set({ rascunho: [...r, p], inicio: p, medida: '' })
+    const ent = m.finalizar(r, p)
+    if (ent) mutar((l) => [...l, ent])
+    set(limpar)
+  }
+
   return {
     desenho: novoDesenho(),
     viewport: vistaInicial(600),
@@ -118,6 +163,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     atual: null,
     snap: null,
     inicio: null,
+    rascunho: [],
     medida: '',
 
     selecao: [],
@@ -142,6 +188,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
       set((s) => ({
         ferramenta: f,
         inicio: null,
+        rascunho: [],
         medida: '',
         arrasto: null,
         caixa: null,
@@ -184,9 +231,13 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
         set({ cursor: raw, atual: raw, snap: null })
         return
       }
-      const r = calcularSnap(raw, s.desenho.entidades, s.viewport, s.snapAtivo)
+      const r = calcularSnap(raw, s.desenho.entidades, s.viewport, s.snapAtivo, s.rascunho)
       let ponto = r.ponto
-      if (s.ortogonal && s.inicio && s.ferramenta === 'linha') ponto = ortogonalizar(s.inicio, ponto)
+      const comOrto =
+        s.ferramenta === 'linha' ||
+        s.ferramenta === 'polilinha' ||
+        (s.ferramenta === 'cota' && s.rascunho.length === 1)
+      if (s.ortogonal && s.inicio && comOrto) ponto = ortogonalizar(s.inicio, ponto)
       set({ cursor: raw, atual: ponto, snap: r.tipo ? { ponto: r.ponto, tipo: r.tipo } : null })
     },
     sairDaArea: () => set({ cursor: null, atual: null, snap: null, hover: null }),
@@ -195,6 +246,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
       const s = get()
       const ferr = FERRAMENTAS[s.ferramenta]
       if (!ferr.desenha || !s.atual) return
+      if (ferr.multi) return colocarPonto(s.atual)
       if (!s.inicio) set({ inicio: s.atual, medida: '' })
       else concluir(s.atual)
     },
@@ -205,11 +257,23 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     confirmarMedida: () => {
       const s = get()
       if (!s.inicio) return
+      const ferr = FERRAMENTAS[s.ferramenta]
+      if (ferr.multi) {
+        if (!s.medida) {
+          // Enter sem medida: a polilinha termina (aberta); nas outras, cancela
+          if (ferr.multi.aberto) finalizarPolilinha(false)
+          else set(limpar)
+          return
+        }
+        const ponto = ferr.multi.aplicarMedida?.(s.rascunho, s.atual ?? s.inicio, s.medida)
+        if (ponto) colocarPonto(ponto)
+        else set({ medida: '' })
+        return
+      }
       if (!s.medida) {
         set({ inicio: null }) // Enter sem medida termina a sequência
         return
       }
-      const ferr = FERRAMENTAS[s.ferramenta]
       const fim = ferr.aplicarMedida(s.inicio, s.atual ?? s.inicio, s.medida)
       if (fim) concluir(fim)
       else set({ medida: '' })
@@ -217,8 +281,54 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
 
     cancelar: () => {
       const s = get()
-      if (s.inicio || s.medida) set({ inicio: null, medida: '' })
+      if (s.inicio || s.medida || s.rascunho.length) set(limpar)
       else set({ selecao: [], arrasto: null, caixa: null })
+    },
+
+    fecharPolilinha: () => {
+      const s = get()
+      if (s.ferramenta === 'polilinha' && s.rascunho.length >= 3) finalizarPolilinha(true)
+    },
+
+    definirEscala: (escala) => set((s) => ({ desenho: { ...s.desenho, escala } })),
+    definirFolha: (folha) => set((s) => ({ desenho: { ...s.desenho, folha } })),
+
+    /** Cria cotas automáticas para os objetos selecionados (linha, retângulo, polilinha, círculo). */
+    cotarSelecao: () => {
+      const s = get()
+      const dist = 10 * s.desenho.escala // 10 mm no papel
+      const nova = (p1: Ponto, p2: Ponto, offset: number): Cota => ({
+        id: crypto.randomUUID(),
+        tipo: 'cota',
+        p1,
+        p2,
+        offset,
+      })
+      const novas: Cota[] = []
+      for (const e of s.desenho.entidades) {
+        if (!s.selecao.includes(e.id)) continue
+        if (e.tipo === 'linha') {
+          novas.push(nova(e.inicio, e.fim, -dist))
+        } else if (e.tipo === 'retangulo') {
+          const x1 = Math.min(e.canto1.x, e.canto2.x)
+          const x2 = Math.max(e.canto1.x, e.canto2.x)
+          const y1 = Math.min(e.canto1.y, e.canto2.y)
+          const y2 = Math.max(e.canto1.y, e.canto2.y)
+          novas.push(nova({ x: x1, y: y1 }, { x: x2, y: y1 }, -dist))
+          novas.push(nova({ x: x2, y: y1 }, { x: x2, y: y2 }, -dist))
+        } else if (e.tipo === 'polilinha') {
+          // Do lado de fora: em polígonos anti-horários o lado de fora é a direita (offset negativo)
+          const fora = e.fechada && areaComSinal(e.pontos) < 0 ? dist : -dist
+          const n = e.pontos.length
+          const total = e.fechada ? n : n - 1
+          for (let i = 0; i < total; i++) novas.push(nova(e.pontos[i], e.pontos[(i + 1) % n], fora))
+        } else if (e.tipo === 'circulo') {
+          novas.push(
+            nova({ x: e.centro.x - e.raio, y: e.centro.y }, { x: e.centro.x + e.raio, y: e.centro.y }, -(e.raio + dist)),
+          )
+        }
+      }
+      if (novas.length) mutar((l) => [...l, ...novas])
     },
 
     // ---------- Seleção e edição ----------
@@ -324,6 +434,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
         desenho: { ...s.desenho, entidades: anterior },
         selecao: s.selecao.filter((id) => ids.has(id)),
         inicio: null,
+        rascunho: [],
         medida: '',
         hover: null,
       })
@@ -340,6 +451,7 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
         desenho: { ...s.desenho, entidades: proximo },
         selecao: s.selecao.filter((id) => ids.has(id)),
         inicio: null,
+        rascunho: [],
         medida: '',
         hover: null,
       })

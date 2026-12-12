@@ -4,6 +4,7 @@ import { mundoParaTela, telaParaMundo } from '../engine/viewport'
 import { Entidades } from './Entidades'
 import { Previa } from './Previa'
 import { CaixaSelecao } from './CaixaSelecao'
+import { Folha } from './Folha'
 import { multiplos, passosDaGrade } from '../engine/grade'
 import { Reguas } from './Reguas'
 
@@ -21,6 +22,7 @@ export function Canvas() {
   const clicar = useDesenhoStore((s) => s.clicar)
   const cancelar = useDesenhoStore((s) => s.cancelar)
   const espaco = useRef(false)
+  const escala = useDesenhoStore((s) => s.desenho.escala)
   const selecao = useDesenhoStore((s) => s.selecao)
   const hover = useDesenhoStore((s) => s.hover)
   const arrasto = useDesenhoStore((s) => s.arrasto)
@@ -159,6 +161,8 @@ export function Canvas() {
         onPointerLeave={sairDaArea}
         onContextMenu={(e) => e.preventDefault()}
       >
+        <Folha />
+
         {/* Grade */}
         <path d={grade.menor} stroke="#e5e7eb" strokeWidth={1} fill="none" />
         <path d={grade.maior} stroke="#cbd5e1" strokeWidth={1} fill="none" />
@@ -170,6 +174,7 @@ export function Canvas() {
         <Entidades
           lista={entidades}
           viewport={viewport}
+          escala={escala}
           selecao={selecao}
           hover={hover}
           delta={arrasto?.delta ?? null}

@@ -55,6 +55,10 @@ export function useAtalhos() {
           e.preventDefault()
           return s.apagarChar()
         }
+        if ((e.key === 'c' || e.key === 'C') && s.ferramenta === 'polilinha') {
+          e.preventDefault()
+          return s.fecharPolilinha()
+        }
         if (/^[0-9.,xXdD;-]$/.test(e.key)) {
           e.preventDefault()
           return s.digitar(e.key.toLowerCase())
@@ -79,8 +83,11 @@ export function useAtalhos() {
       const k = e.key.toLowerCase()
       if (k === 's') s.selecionarFerramenta('selecionar')
       else if (k === 'l') s.selecionarFerramenta('linha')
+      else if (k === 'p') s.selecionarFerramenta('polilinha')
       else if (k === 'r') s.selecionarFerramenta('retangulo')
       else if (k === 'c') s.selecionarFerramenta('circulo')
+      else if (k === 'a') s.selecionarFerramenta('arco')
+      else if (k === 'd') s.selecionarFerramenta('cota')
       else if (k === 'm') s.selecionarFerramenta('mao')
     }
     window.addEventListener('keydown', aoTeclar)

@@ -5,6 +5,9 @@ import { useDesenhoStore } from './modules/desenhos/store'
 import { useAtalhos } from './modules/desenhos/useAtalhos'
 import { PX_POR_MM } from './modules/desenhos/engine/viewport'
 import { FERRAMENTAS } from './modules/desenhos/tools/ferramentas'
+import type { Folha } from './modules/desenhos/types'
+
+const ESCALAS = [1, 2, 5, 10, 20, 25, 50, 100]
 
 export default function App() {
   useAtalhos()
@@ -14,6 +17,11 @@ export default function App() {
   const tamanho = useDesenhoStore((s) => s.tamanho)
   const ferramenta = useDesenhoStore((s) => s.ferramenta)
   const inicio = useDesenhoStore((s) => s.inicio)
+  const rascunho = useDesenhoStore((s) => s.rascunho)
+  const escala = useDesenhoStore((s) => s.desenho.escala)
+  const folha = useDesenhoStore((s) => s.desenho.folha)
+  const definirEscala = useDesenhoStore((s) => s.definirEscala)
+  const definirFolha = useDesenhoStore((s) => s.definirFolha)
   const ortogonal = useDesenhoStore((s) => s.ortogonal)
   const snapAtivo = useDesenhoStore((s) => s.snapAtivo)
   const qtd = useDesenhoStore((s) => s.desenho.entidades.length)
@@ -39,7 +47,33 @@ export default function App() {
     <div className="flex h-dvh flex-col bg-slate-50 text-slate-800">
       <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-2">
         <h1 className="text-lg font-bold text-blue-600">MarmoCAD</h1>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex items-center gap-2">
+          <label className="flex items-center gap-1 text-xs text-slate-500">
+            Escala
+            <select
+              value={escala}
+              onChange={(e) => definirEscala(Number(e.target.value))}
+              className="rounded border border-slate-300 bg-white px-1 py-1 text-sm text-slate-800"
+            >
+              {ESCALAS.map((n) => (
+                <option key={n} value={n}>
+                  1:{n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1 text-xs text-slate-500">
+            Folha
+            <select
+              value={folha}
+              onChange={(e) => definirFolha(e.target.value as Folha)}
+              className="rounded border border-slate-300 bg-white px-1 py-1 text-sm text-slate-800"
+            >
+              <option value="nenhuma">—</option>
+              <option value="A4">A4</option>
+              <option value="A3">A3</option>
+            </select>
+          </label>
           <button className={`${botao} disabled:opacity-40`} onClick={desfazer} disabled={!podeDesfazer} title="Desfazer (Ctrl+Z)">
             ↶ Desfazer
           </button>
@@ -67,7 +101,7 @@ export default function App() {
       </div>
 
       <footer className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-200 bg-white px-4 py-1 font-mono text-xs text-slate-600">
-        <span className="font-sans text-slate-700">{FERRAMENTAS[ferramenta].dica(inicio !== null)}</span>
+        <span className="font-sans text-slate-700">{FERRAMENTAS[ferramenta].dica(rascunho.length > 0 ? rascunho.length : inicio ? 1 : 0)}</span>
         <span className="ml-auto flex items-center gap-3">
           <button className={toggle(snapAtivo)} onClick={alternarSnap} title="Snap (F3)">
             SNAP
