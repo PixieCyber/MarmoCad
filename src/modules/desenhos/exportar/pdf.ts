@@ -50,20 +50,22 @@ export async function gerarPdf(d: Desenho, tam: TamanhoFolha): Promise<Blob> {
   const modelo = modeloDoDesenho(d)
   if (temPecas3D(modelo)) {
     try {
-      const { imagemDaCena } = await import('../engine/cena3d')
-      const img = await imagemDaCena(modelo, 2400, 1500)
-      if (img) {
+      const { imagemEscalada } = await import('../engine/cena3d')
+      const largura = f.w - 30
+      const altura = f.h - 50
+      const r = await imagemEscalada(modelo, largura, altura)
+      if (r) {
         pdf.addPage(tam.toLowerCase(), 'landscape')
         pdf.setFont('helvetica', 'bold')
         pdf.setFontSize(6 * PT_POR_MM)
         pdf.setTextColor(17, 17, 17)
         pdf.text('Vista 3D', 15, 19)
-        const largura = f.w - 30
-        const altura = Math.min(largura * 0.625, f.h - 40)
-        pdf.addImage(img, 'PNG', 15, 24, altura / 0.625, altura)
         pdf.setFont('helvetica', 'normal')
+        pdf.setFontSize(3.6 * PT_POR_MM)
+        pdf.text(`Escala 1:${r.escala}`, f.w - 15, 19, { align: 'right' })
+        pdf.addImage(r.img, 'PNG', 15, 24, largura, altura)
         pdf.setFontSize(3.2 * PT_POR_MM)
-        pdf.text('Ilustração fora de escala. Em azul, a área molhada.', 15, f.h - 12)
+        pdf.text('Vista ortográfica (sem perspectiva). Na vista isométrica os comprimentos são aparentes: valem as cotas. Em azul, a área molhada.', 15, f.h - 12)
       }
     } catch {
       // sem 3D: o PDF sai só com o desenho e a lista

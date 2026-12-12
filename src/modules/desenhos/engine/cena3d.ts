@@ -43,6 +43,8 @@ export type Cena = {
   /** Centro e tamanho da caixa que envolve tudo (mm, já em coordenadas do mundo 3D) */
   centro: THREE.Vector3
   raio: number
+  /** Caixa de tudo o que aparece (peças, cotas e rótulos), para enquadrar a câmera sem cortar */
+  caixa: THREE.Box3
 }
 
 /** Cor da pedra pelo nome do material (ex.: "Granito preto São Gabriel"). */
@@ -514,6 +516,9 @@ export function criarCena(T: Three, L: Lib, m: Modelo3D, estilo: Estilo = 'real'
     }
   }
 
+  const caixaTotal = new T.Box3().setFromObject(grupo)
+  if (caixaTotal.isEmpty()) caixaTotal.copy(caixa)
+
   // Luzes: ambiente suave + sol com sombra + contraluz (nas linhas ocultas e no aramado não precisam)
   cena.add(new T.HemisphereLight(0xffffff, 0xcbd5e1, 1.0))
   const sol = new T.DirectionalLight(0xffffff, 2.2)
@@ -544,7 +549,7 @@ export function criarCena(T: Three, L: Lib, m: Modelo3D, estilo: Estilo = 'real'
   grade.position.set(centro.x, caixa.min.y - raio * 0.04 - 0.5, centro.z)
   if (!ocultas) cena.add(grade)
 
-  return { cena, linhas: linhasMat, centro, raio }
+  return { cena, linhas: linhasMat, centro, raio, caixa: caixaTotal }
 }
 
 export type Vista = 'iso' | 'superior' | 'frontal' | 'direita' | 'esquerda'
@@ -558,22 +563,66 @@ const DIRECAO: Record<Vista, [number, number, number]> = {
   esquerda: [-1, 0.04, 0],
 }
 
-/** Posiciona a câmera (perspectiva ou ortográfica) olhando o centro da peça, na vista pedida. */
+/** Os 8 cantos da caixa, em coordenadas do mundo. */
+function cantos(T: Three, caixa: THREE.Box3) {
+  const { min, max } = caixa
+  const out: THREE.Vector3[] = []
+  for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) out.push(new T.Vector3(x, y, z))
+  return out
+}
+
+/**
+ * Posiciona a câmera (perspectiva ou ortográfica) olhando o centro da peça, na vista pedida, já afastada o
+ * bastante para que a peça inteira, com cotas e rótulos, apareça sem cortes.
+ */
 export function posicionarCamera(
   T: Three,
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera,
   c: Cena,
   vista: Vista = 'iso',
 ) {
-  const [x, y, z] = DIRECAO[vista]
-  const len = Math.hypot(x, y, z)
-  const d = c.raio * 2.7
-  camera.position.set(c.centro.x + (x / len) * d, c.centro.y + (y / len) * d, c.centro.z + (z / len) * d)
+  const dir = new T.Vector3(...DIRECAO[vista]).normalize()
+  const centro = c.caixa.getCenter(new T.Vector3())
+  camera.position.copy(centro).addScaledVector(dir, c.raio * 2.7)
+  camera.up.set(0, 1, 0)
+  camera.lookAt(centro)
+  camera.updateMatrixWorld()
+  // Eixos da câmera
+  const dirote = dir.clone()
+  const dir_dir = new T.Vector3().crossVectors(camera.up, dirote).normalize() // direita
+  const cima = new T.Vector3().crossVectors(dirote, dir_dir).normalize()
+  const margem = 1.1
+  let d = c.raio * 2.7
+  if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+    const pc = camera as THREE.PerspectiveCamera
+    const tanV = Math.tan((pc.fov * Math.PI) / 360)
+    const tanH = tanV * pc.aspect
+    d = 0
+    for (const q of cantos(T, c.caixa)) {
+      const v = q.sub(centro)
+      const prof = v.dot(dirote)
+      d = Math.max(d, (Math.abs(v.dot(dir_dir)) * margem) / tanH + prof, (Math.abs(v.dot(cima)) * margem) / tanV + prof)
+    }
+    d = Math.max(d, c.raio * 0.5)
+    camera.position.copy(centro).addScaledVector(dirote, d)
+  } else {
+    const oc = camera as THREE.OrthographicCamera
+    let mx = 1
+    let my = 1
+    for (const q of cantos(T, c.caixa)) {
+      const v = q.sub(centro)
+      mx = Math.max(mx, Math.abs(v.dot(dir_dir)))
+      my = Math.max(my, Math.abs(v.dot(cima)))
+    }
+    const meiaW = (oc.right - oc.left) / 2
+    const meiaH = (oc.top - oc.bottom) / 2
+    oc.zoom = Math.min(meiaW / (mx * margem), meiaH / (my * margem))
+  }
   camera.near = Math.max(1, c.raio / 50)
   camera.far = c.raio * 80
-  camera.lookAt(c.centro)
+  camera.lookAt(centro)
   camera.updateProjectionMatrix()
-  return new T.Vector3().copy(c.centro)
+  return centro
 }
 
 /** Imagem PNG (data URL) da cena, ou null se o navegador não tiver WebGL. */
@@ -598,6 +647,71 @@ export async function imagemDaCena(m: Modelo3D, w: number, h: number, estilo: Es
     posicionarCamera(T, cam, c)
     r.render(c.cena, cam)
     return canvas.toDataURL('image/png')
+  } finally {
+    r.dispose()
+  }
+}
+
+/** Escalas de desenho comuns (1:N). */
+const ESCALAS = [1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 250, 500]
+
+/**
+ * Imagem ortográfica (sem perspectiva) feita para caber numa área de wMm × hMm no papel, numa escala 1:N
+ * padrão (a maior que ainda deixa a peça inteira, com cotas, dentro da área). Devolve também o N.
+ */
+export async function imagemEscalada(
+  m: Modelo3D,
+  wMm: number,
+  hMm: number,
+  estilo: Estilo = 'real',
+  pxPorMm = 12,
+): Promise<{ img: string; escala: number } | null> {
+  const { T, L } = await carregar3d()
+  if (typeof document === 'undefined') return null
+  const w = Math.round(wMm * pxPorMm)
+  const h = Math.round(hMm * pxPorMm)
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  let r: THREE.WebGLRenderer
+  try {
+    r = new T.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
+  } catch {
+    return null
+  }
+  try {
+    prepararRenderer(T, r)
+    r.setSize(w, h, false)
+    const c = criarCena(T, L, m, estilo)
+    ajustarLinhas(c, w, h, 1.5)
+    const cam = new T.OrthographicCamera(-1, 1, 1, -1)
+    posicionarCamera(T, cam, c, 'iso') // posição e direção; o zoom é refeito abaixo
+    // Extensão da peça na tela (em mm do modelo), para escolher a escala
+    const dir = new T.Vector3(...DIRECAO.iso).normalize()
+    const direita = new T.Vector3().crossVectors(new T.Vector3(0, 1, 0), dir).normalize()
+    const cima = new T.Vector3().crossVectors(dir, direita).normalize()
+    const centro = c.caixa.getCenter(new T.Vector3())
+    let mx = 1
+    let my = 1
+    for (const q of cantos(T, c.caixa)) {
+      const v = q.sub(centro)
+      mx = Math.max(mx, Math.abs(v.dot(direita)))
+      my = Math.max(my, Math.abs(v.dot(cima)))
+    }
+    const margem = 1.06
+    const minimo = Math.max((2 * mx * margem) / wMm, (2 * my * margem) / hMm)
+    const escala = ESCALAS.find((n) => n >= minimo) ?? Math.ceil(minimo)
+    cam.left = (-wMm * escala) / 2
+    cam.right = (wMm * escala) / 2
+    cam.top = (hMm * escala) / 2
+    cam.bottom = (-hMm * escala) / 2
+    cam.zoom = 1
+    cam.near = Math.max(1, c.raio / 50)
+    cam.far = c.raio * 80
+    cam.lookAt(centro)
+    cam.updateProjectionMatrix()
+    r.render(c.cena, cam)
+    return { img: canvas.toDataURL('image/png'), escala }
   } finally {
     r.dispose()
   }
