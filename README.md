@@ -1,0 +1,141 @@
+# MarmoCAD
+
+Editor de desenhos técnicos 2D para marmorarias, direto no navegador. Estilo CAD: escala, réguas, grade, snap e cotas. Pensado para ser fácil e intuitivo, e para virar um módulo do MarmorePro.
+
+> Status: em desenvolvimento (Sprint 0)
+
+## Objetivo
+
+Permitir que o marmorista desenhe qualquer peça de pedra (bancadas, lavatórios, prateleiras, soleiras, peças em L ou U, recortes) com medidas exatas, e gere o projeto pronto para produção: desenho cotado, dados do cliente e do pedido, e lista de materiais.
+
+## Funcionalidades previstas
+
+- Desenho livre com mouse: linha, polilinha, retângulo, círculo e arco
+- Medidas exatas digitadas durante o desenho
+- Zoom, pan, grade e réguas em milímetros
+- Snap (pontos finais, meio, centro, grade) e modo ortogonal
+- Seleção, mover, copiar, apagar, desfazer e refazer
+- Cotas (dimensões) automáticas
+- Peças prontas: bancada, lavatório com cuba, prateleira, bancada em L
+- Salvamento no navegador com backup (baixar e restaurar)
+- Exportação em PDF com escala, PNG e lista de peças para plano de corte
+- Legenda no PDF: marmoraria, cliente, número do pedido, lista de materiais e desenho
+
+## Stack
+
+- React + TypeScript + Vite
+- Tailwind CSS
+- Zustand (estado e histórico)
+- SVG com motor de desenho próprio
+- IndexedDB (dados no navegador, por enquanto)
+- jsPDF + svg2pdf (exportação em PDF)
+- Deploy: Vercel. Futuro: sincronização na AWS (DynamoDB)
+
+## Arquitetura
+
+```
+src/modules/desenhos/
+  types.ts          Modelo de dados (Desenho, Entidade)
+  engine/
+    viewport.ts     Conversão mm <-> tela, zoom e pan
+    snap.ts         Pontos de imãs
+    geometry.ts     Funções geométricas puras
+  tools/            Uma ferramenta por arquivo
+  store.ts          Estado global e histórico
+  components/       Canvas, barra de ferramentas, painéis
+```
+
+Regras do projeto:
+
+1. O modelo guarda sempre milímetros, nunca pixels.
+2. O eixo Y do CAD cresce para cima. A inversão acontece só no `viewport.ts`.
+3. Cada ferramenta é independente e tem `onPointerDown`, `onPointerMove` e `onPointerUp`.
+4. `clienteId` e `pedido` são campos simples, para facilitar a integração com o MarmorePro.
+
+## Roadmap em sprints
+
+Cada sprint termina com algo funcionando e publicado na Vercel.
+
+### Sprint 0: Setup
+- [x] Repositório público no GitHub
+- [x] Projeto Vite (React + TS), Tailwind e Zustand
+- [ ] Deploy na Vercel
+- [x] README publicado
+
+Entrega: site no ar com tela inicial.
+
+### Sprint 1: Modelo e viewport
+- [ ] `types.ts` com `Desenho` e `Entidade`
+- [ ] `viewport.ts` (mundo <-> tela, zoom, pan)
+- [ ] Canvas SVG com grade
+- [ ] Réguas horizontal e vertical em mm
+
+Entrega: área de desenho com zoom, pan, grade e réguas.
+
+### Sprint 2: Ferramentas básicas
+- [ ] Linha, retângulo e círculo
+- [ ] Snap na grade e nos pontos das entidades
+- [ ] Modo ortogonal
+- [ ] Digitar a medida exata ao desenhar
+
+Entrega: é possível desenhar uma peça simples com medidas exatas.
+
+### Sprint 3: Edição
+- [ ] Selecionar (clique e caixa)
+- [ ] Mover, copiar e apagar
+- [ ] Desfazer e refazer
+- [ ] Painel de propriedades da entidade
+
+Entrega: desenhos podem ser corrigidos sem refazer.
+
+### Sprint 4: Cotas e escala
+- [ ] Cotas lineares
+- [ ] Escolha de escala (1:1, 1:5, 1:10, 1:20, 1:50)
+- [ ] Polilinha e arco
+
+Entrega: desenho cotado e com escala.
+
+### Sprint 5: Peças prontas
+- [ ] Bancada retangular
+- [ ] Lavatório com cuba e recortes
+- [ ] Prateleira, soleira e peitoril
+- [ ] Bancada em L e em U
+
+Entrega: peças geradas em segundos a partir das medidas.
+
+### Sprint 6: Projetos salvos
+- [ ] Salvar e abrir desenhos no IndexedDB
+- [ ] Dados do projeto: marmoraria, cliente, número do pedido
+- [ ] Backup: baixar e restaurar
+
+Entrega: projetos não se perdem ao fechar o navegador.
+
+### Sprint 7: Exportação
+- [ ] PDF com escala, desenho, legenda e lista de materiais
+- [ ] PNG
+- [ ] Lista de peças para o plano de corte
+
+Entrega: projeto pronto para enviar ao cliente e para a produção.
+
+### Sprint 8: Integração com o MarmorePro
+- [ ] Copiar o módulo para o MarmorePro e criar a rota `/desenhos`
+- [ ] Cliente e pedido vindos do cadastro do MarmorePro
+- [ ] Lista de peças enviada ao MarmoCut
+
+Entrega: módulo de desenhos dentro do sistema.
+
+### Sprint 9: Nuvem (futuro)
+- [ ] Sincronização com AWS (DynamoDB)
+- [ ] Autenticação
+
+## Como rodar
+
+```bash
+npm install
+npm run dev
+```
+
+## Licença
+
+Copyright © 2026 Gabrielly Santos Nunes ([@PixieCyber](https://github.com/PixieCyber)).
+Todos os direitos reservados.
