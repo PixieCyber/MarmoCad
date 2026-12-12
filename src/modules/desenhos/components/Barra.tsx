@@ -2,6 +2,7 @@ import { useDesenhoStore } from '../store'
 import { LISTA_FERRAMENTAS, type FerramentaId } from '../tools/ferramentas'
 
 const ICONES: Record<FerramentaId, React.ReactNode> = {
+  selecionar: <path d="M5 3l14 7-6 2-2 6z" />,
   linha: <path d="M4 20L20 4" />,
   retangulo: <rect x="4" y="6" width="16" height="12" />,
   circulo: <circle cx="12" cy="12" r="8" />,

@@ -3,6 +3,7 @@ import { useDesenhoStore } from '../store'
 import { mundoParaTela, telaParaMundo } from '../engine/viewport'
 import { Entidades } from './Entidades'
 import { Previa } from './Previa'
+import { CaixaSelecao } from './CaixaSelecao'
 import { multiplos, passosDaGrade } from '../engine/grade'
 import { Reguas } from './Reguas'
 
@@ -20,6 +21,11 @@ export function Canvas() {
   const clicar = useDesenhoStore((s) => s.clicar)
   const cancelar = useDesenhoStore((s) => s.cancelar)
   const espaco = useRef(false)
+  const selecao = useDesenhoStore((s) => s.selecao)
+  const hover = useDesenhoStore((s) => s.hover)
+  const arrasto = useDesenhoStore((s) => s.arrasto)
+  const pressionarSelecao = useDesenhoStore((s) => s.pressionarSelecao)
+  const soltarSelecao = useDesenhoStore((s) => s.soltarSelecao)
   const { w, h } = useDesenhoStore((s) => s.tamanho)
   const definirTamanho = useDesenhoStore((s) => s.definirTamanho)
   const panear = useDesenhoStore((s) => s.panear)
@@ -112,7 +118,12 @@ export function Canvas() {
     }
     if (e.button === 0) {
       moverPonteiro(posicao(e)) // garante o snap também em toque (sem mover antes)
-      clicar()
+      if (ferramenta === 'selecionar') {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        pressionarSelecao(e.shiftKey)
+      } else {
+        clicar()
+      }
     }
   }
 
@@ -126,6 +137,7 @@ export function Canvas() {
 
   function aoSoltar() {
     arrastando.current = null
+    soltarSelecao()
   }
 
   return (
@@ -134,7 +146,13 @@ export function Canvas() {
         ref={svgRef}
         width={w}
         height={h}
-        className={`absolute inset-0 touch-none ${arrastando.current ? 'cursor-grabbing' : ferramenta === 'mao' ? 'cursor-grab' : 'cursor-crosshair'}`}
+        className={`absolute inset-0 touch-none ${arrastando.current ? 'cursor-grabbing' : ferramenta === 'mao'
+            ? 'cursor-grab'
+            : ferramenta === 'selecionar'
+              ? hover || arrasto
+                ? 'cursor-move'
+                : 'cursor-default'
+              : 'cursor-crosshair'}`}
         onPointerDown={aoPressionar}
         onPointerMove={aoMover}
         onPointerUp={aoSoltar}
@@ -149,8 +167,15 @@ export function Canvas() {
         <line x1={0} x2={w} y1={origem.y} y2={origem.y} stroke="#ef4444" strokeWidth={1} opacity={0.7} />
         <line x1={origem.x} x2={origem.x} y1={0} y2={h} stroke="#22c55e" strokeWidth={1} opacity={0.7} />
 
-        <Entidades lista={entidades} viewport={viewport} />
+        <Entidades
+          lista={entidades}
+          viewport={viewport}
+          selecao={selecao}
+          hover={hover}
+          delta={arrasto?.delta ?? null}
+        />
         <Previa />
+        <CaixaSelecao />
 
         <Reguas w={w} h={h} viewport={viewport} cursor={cursor} />
       </svg>

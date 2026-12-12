@@ -7,9 +7,33 @@ export function useAtalhos() {
     const aoTeclar = (e: KeyboardEvent) => {
       const alvo = e.target as HTMLElement | null
       if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.isContentEditable)) return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
 
       const s = useDesenhoStore.getState()
+
+      // Ctrl (ou Cmd): desfazer, refazer, copiar, colar, duplicar, selecionar tudo
+      if (e.ctrlKey || e.metaKey) {
+        const k = e.key.toLowerCase()
+        if (k === 'z') {
+          e.preventDefault()
+          return e.shiftKey ? s.refazer() : s.desfazer()
+        }
+        if (k === 'y') {
+          e.preventDefault()
+          return s.refazer()
+        }
+        if (k === 'c') return s.copiar()
+        if (k === 'v') return s.colar()
+        if (k === 'd') {
+          e.preventDefault()
+          return s.duplicar()
+        }
+        if (k === 'a') {
+          e.preventDefault()
+          return s.selecionarTudo()
+        }
+        return
+      }
+      if (e.altKey) return
 
       if (e.key === 'Escape') return s.cancelar()
       if (e.key === 'Enter') {
@@ -38,9 +62,23 @@ export function useAtalhos() {
         return
       }
 
+      // Com objetos selecionados: Delete apaga e as setas movem (Shift = passo maior)
+      if (s.selecao.length > 0) {
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault()
+          return s.apagarSelecao()
+        }
+        const passo = e.shiftKey ? 100 : 10
+        if (e.key === 'ArrowLeft') return e.preventDefault(), s.moverSelecao(-passo, 0)
+        if (e.key === 'ArrowRight') return e.preventDefault(), s.moverSelecao(passo, 0)
+        if (e.key === 'ArrowUp') return e.preventDefault(), s.moverSelecao(0, passo)
+        if (e.key === 'ArrowDown') return e.preventDefault(), s.moverSelecao(0, -passo)
+      }
+
       // Sem nada em andamento, as letras escolhem a ferramenta
       const k = e.key.toLowerCase()
-      if (k === 'l') s.selecionarFerramenta('linha')
+      if (k === 's') s.selecionarFerramenta('selecionar')
+      else if (k === 'l') s.selecionarFerramenta('linha')
       else if (k === 'r') s.selecionarFerramenta('retangulo')
       else if (k === 'c') s.selecionarFerramenta('circulo')
       else if (k === 'm') s.selecionarFerramenta('mao')

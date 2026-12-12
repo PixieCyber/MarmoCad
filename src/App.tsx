@@ -1,5 +1,6 @@
 import { Canvas } from './modules/desenhos/components/Canvas'
 import { Barra } from './modules/desenhos/components/Barra'
+import { Propriedades } from './modules/desenhos/components/Propriedades'
 import { useDesenhoStore } from './modules/desenhos/store'
 import { useAtalhos } from './modules/desenhos/useAtalhos'
 import { PX_POR_MM } from './modules/desenhos/engine/viewport'
@@ -20,6 +21,11 @@ export default function App() {
   const enquadrar = useDesenhoStore((s) => s.enquadrar)
   const alternarOrtogonal = useDesenhoStore((s) => s.alternarOrtogonal)
   const alternarSnap = useDesenhoStore((s) => s.alternarSnap)
+  const desfazer = useDesenhoStore((s) => s.desfazer)
+  const refazer = useDesenhoStore((s) => s.refazer)
+  const podeDesfazer = useDesenhoStore((s) => s.passado.length > 0)
+  const podeRefazer = useDesenhoStore((s) => s.futuro.length > 0)
+  const nSel = useDesenhoStore((s) => s.selecao.length)
 
   const centro = { x: tamanho.w / 2, y: tamanho.h / 2 }
   const botao =
@@ -34,6 +40,12 @@ export default function App() {
       <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-2">
         <h1 className="text-lg font-bold text-blue-600">MarmoCAD</h1>
         <div className="ml-auto flex gap-2">
+          <button className={`${botao} disabled:opacity-40`} onClick={desfazer} disabled={!podeDesfazer} title="Desfazer (Ctrl+Z)">
+            ↶ Desfazer
+          </button>
+          <button className={`${botao} disabled:opacity-40`} onClick={refazer} disabled={!podeRefazer} title="Refazer (Ctrl+Y)">
+            Refazer ↷
+          </button>
           <button className={botao} onClick={() => zoomEm(centro, 1 / 1.25)} title="Diminuir zoom">
             −
           </button>
@@ -51,6 +63,7 @@ export default function App() {
         <main className="min-w-0 flex-1">
           <Canvas />
         </main>
+        <Propriedades />
       </div>
 
       <footer className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-200 bg-white px-4 py-1 font-mono text-xs text-slate-600">
@@ -64,7 +77,7 @@ export default function App() {
           </button>
           <span>X: {atual ? atual.x.toFixed(1) : '—'}</span>
           <span>Y: {atual ? atual.y.toFixed(1) : '—'}</span>
-          <span>{qtd} obj.</span>
+          <span>{nSel > 0 ? `${nSel} de ${qtd} sel.` : `${qtd} obj.`}</span>
           <span>Zoom: {Math.round((zoom / PX_POR_MM) * 100)}%</span>
         </span>
       </footer>

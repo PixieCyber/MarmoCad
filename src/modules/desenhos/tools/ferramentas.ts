@@ -1,7 +1,7 @@
 import type { Entidade, Ponto } from '../types'
 import { angulo, distancia, fmt } from '../engine/geometry'
 
-export type FerramentaId = 'mao' | 'linha' | 'retangulo' | 'circulo'
+export type FerramentaId = 'selecionar' | 'mao' | 'linha' | 'retangulo' | 'circulo'
 
 export type Ferramenta = {
   id: FerramentaId
@@ -48,6 +48,19 @@ const mao: Ferramenta = {
   desenha: false,
   encadeia: false,
   dica: () => 'Arraste para mover a vista. A roda do mouse dá zoom.',
+  criar: () => null,
+  aplicarMedida: () => null,
+  rotuloMedida: () => '',
+}
+
+const selecionar: Ferramenta = {
+  id: 'selecionar',
+  rotulo: 'Selecionar',
+  atalho: 'S',
+  desenha: false,
+  encadeia: false,
+  dica: () =>
+    'Clique para selecionar, arraste o objeto para mover ou arraste no vazio para selecionar com caixa (Shift soma). Delete apaga.',
   criar: () => null,
   aplicarMedida: () => null,
   rotuloMedida: () => '',
@@ -127,5 +140,11 @@ const circulo: Ferramenta = {
   },
 }
 
-export const FERRAMENTAS: Record<FerramentaId, Ferramenta> = { mao, linha, retangulo, circulo }
-export const LISTA_FERRAMENTAS: Ferramenta[] = [linha, retangulo, circulo, mao]
+export const FERRAMENTAS: Record<FerramentaId, Ferramenta> = {
+  selecionar,
+  mao,
+  linha,
+  retangulo,
+  circulo,
+}
+export const LISTA_FERRAMENTAS: Ferramenta[] = [selecionar, linha, retangulo, circulo, mao]
