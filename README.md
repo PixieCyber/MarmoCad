@@ -92,7 +92,6 @@ Entrega: desenhos podem ser corrigidos sem refazer.
 - [x] Cotas lineares
 - [x] Escolha de escala (1:1, 1:5, 1:10, 1:20, 1:50)
 - [x] Polilinha e arco
-
 - [x] Cotas automáticas (linha, retângulo, polilinha e círculo)
 - [x] Moldura da folha (A4/A3) na escala escolhida
 - [x] Área e perímetro no painel de propriedades
