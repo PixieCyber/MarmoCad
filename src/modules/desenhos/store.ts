@@ -1,8 +1,12 @@
 import { create } from 'zustand'
-import { novoDesenho, type Cota, type Desenho, type Entidade, type Folha, type Polilinha, type Ponto } from './types'
+import { novoDesenho, type Desenho, type Entidade, type Folha, type GrupoPeca, type Polilinha, type Ponto } from './types'
 import { mover, telaParaMundo, zoomNoPonto, type Viewport } from './engine/viewport'
 import { calcularSnap, type TipoSnap } from './engine/snap'
-import { areaComSinal, caixaDe, distancia, ortogonalizar } from './engine/geometry'
+import { caixaDe, distancia, ortogonalizar } from './engine/geometry'
+import { cotasAutomaticas } from './engine/cotasAuto'
+import { limitesDe } from './engine/selecao'
+import { passosDaGrade } from './engine/grade'
+import type { ItemGerado } from './pecas/catalogo'
 import { dentroDaCaixa, entidadeNoPonto, tocaCaixa, transladar } from './engine/selecao'
 import { FERRAMENTAS, type FerramentaId } from './tools/ferramentas'
 
@@ -45,6 +49,8 @@ type Estado = {
   futuro: Entidade[][]
   areaTransferencia: Entidade[]
 
+  painelPecas: boolean
+
   definirTamanho: (w: number, h: number) => void
   panear: (dx: number, dy: number) => void
   zoomEm: (pontoTela: Ponto, fator: number) => void
@@ -64,6 +70,9 @@ type Estado = {
   definirEscala: (escala: number) => void
   definirFolha: (folha: Folha) => void
   cotarSelecao: () => void
+  alternarPainelPecas: () => void
+  inserirPeca: (nome: string, itens: ItemGerado[], cotar: boolean) => void
+  selecionarPeca: (grupoId: string) => void
 
   pressionarSelecao: (soma: boolean) => void
   soltarSelecao: () => void
@@ -84,6 +93,8 @@ const LIMITE_HISTORICO = 200
 const TOLERANCIA_PX = 8
 /** Deslocamento de cada colagem, em mm */
 const DESLOCAMENTO_COLAR = 100
+/** Largura do painel de propriedades (w-60 = 240 px), que aparece quando algo é selecionado */
+const LARGURA_PROPRIEDADES = 240
 
 function vistaInicial(h: number): Viewport {
   return { zoom: ZOOM_INICIAL, offsetX: MARGEM, offsetY: h - MARGEM }
@@ -174,6 +185,8 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     passado: [],
     futuro: [],
     areaTransferencia: [],
+
+    painelPecas: false,
 
     definirTamanho: (w, h) => {
       const primeira = get().tamanho.w === 0
@@ -296,40 +309,69 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     /** Cria cotas automáticas para os objetos selecionados (linha, retângulo, polilinha, círculo). */
     cotarSelecao: () => {
       const s = get()
-      const dist = 10 * s.desenho.escala // 10 mm no papel
-      const nova = (p1: Ponto, p2: Ponto, offset: number): Cota => ({
-        id: crypto.randomUUID(),
-        tipo: 'cota',
-        p1,
-        p2,
-        offset,
-      })
-      const novas: Cota[] = []
-      for (const e of s.desenho.entidades) {
-        if (!s.selecao.includes(e.id)) continue
-        if (e.tipo === 'linha') {
-          novas.push(nova(e.inicio, e.fim, -dist))
-        } else if (e.tipo === 'retangulo') {
-          const x1 = Math.min(e.canto1.x, e.canto2.x)
-          const x2 = Math.max(e.canto1.x, e.canto2.x)
-          const y1 = Math.min(e.canto1.y, e.canto2.y)
-          const y2 = Math.max(e.canto1.y, e.canto2.y)
-          novas.push(nova({ x: x1, y: y1 }, { x: x2, y: y1 }, -dist))
-          novas.push(nova({ x: x2, y: y1 }, { x: x2, y: y2 }, -dist))
-        } else if (e.tipo === 'polilinha') {
-          // Do lado de fora: em polígonos anti-horários o lado de fora é a direita (offset negativo)
-          const fora = e.fechada && areaComSinal(e.pontos) < 0 ? dist : -dist
-          const n = e.pontos.length
-          const total = e.fechada ? n : n - 1
-          for (let i = 0; i < total; i++) novas.push(nova(e.pontos[i], e.pontos[(i + 1) % n], fora))
-        } else if (e.tipo === 'circulo') {
-          novas.push(
-            nova({ x: e.centro.x - e.raio, y: e.centro.y }, { x: e.centro.x + e.raio, y: e.centro.y }, -(e.raio + dist)),
-          )
-        }
-      }
+      const alvos = s.desenho.entidades.filter((e) => s.selecao.includes(e.id))
+      const novas = cotasAutomaticas(alvos, s.desenho.escala)
       if (novas.length) mutar((l) => [...l, ...novas])
     },
+
+    alternarPainelPecas: () => set((s) => ({ painelPecas: !s.painelPecas })),
+
+    /** Insere uma peça do catálogo no centro da área visível e a deixa selecionada. */
+    inserirPeca: (nome, itens, cotar) => {
+      const s = get()
+      if (itens.length === 0) return
+      const grupo: GrupoPeca = { id: crypto.randomUUID(), nome }
+
+      // Tamanho total da peça
+      const lim = itens.map((i) => limitesDe(i.e))
+      const minX = Math.min(...lim.map((l) => l.minX))
+      const minY = Math.min(...lim.map((l) => l.minY))
+      const larg = Math.max(...lim.map((l) => l.maxX)) - minX
+      const alt = Math.max(...lim.map((l) => l.maxY)) - minY
+
+      // Se a peça não cabe na área visível, ajusta o zoom para enquadrá-la
+      let viewport = s.viewport
+      // O painel de propriedades vai aparecer ao selecionar a peça e tirar espaço da área de desenho
+      const w = s.tamanho.w - (s.selecao.length === 0 ? LARGURA_PROPRIEDADES : 0)
+      const h = s.tamanho.h
+      if (w > 0 && h > 0 && (larg * viewport.zoom > w * 0.75 || alt * viewport.zoom > h * 0.75)) {
+        const zoom = Math.min((w * 0.6) / larg, (h * 0.6) / alt)
+        viewport = { zoom, offsetX: w / 2 - (larg / 2) * zoom, offsetY: h / 2 + (alt / 2) * zoom }
+      }
+
+      // Centraliza no meio da tela, com o canto em um ponto da grade
+      const centro = telaParaMundo({ x: w / 2, y: h / 2 }, viewport)
+      const passo = passosDaGrade(viewport.zoom).menor
+      const dx = Math.round((centro.x - larg / 2) / passo) * passo - minX
+      const dy = Math.round((centro.y - alt / 2) / passo) * passo - minY
+
+      const novas: Entidade[] = itens.map((i) => ({
+        ...transladar(i.e, dx, dy),
+        id: crypto.randomUUID(),
+        peca: grupo,
+      }))
+      const cotas = cotar
+        ? cotasAutomaticas(
+            novas.filter((_, i) => itens[i].cotar),
+            s.desenho.escala,
+          ).map((c) => ({ ...c, peca: grupo }))
+        : []
+
+      mutar((l) => [...l, ...novas, ...cotas])
+      set({
+        viewport,
+        ferramenta: 'selecionar',
+        inicio: null,
+        rascunho: [],
+        medida: '',
+        selecao: [...novas, ...cotas].map((e) => e.id),
+      })
+    },
+
+    selecionarPeca: (grupoId) =>
+      set((s) => ({
+        selecao: s.desenho.entidades.filter((e) => e.peca?.id === grupoId).map((e) => e.id),
+      })),
 
     // ---------- Seleção e edição ----------
 
@@ -407,10 +449,16 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     colar: () => {
       const s = get()
       if (s.areaTransferencia.length === 0) return
-      const novas: Entidade[] = s.areaTransferencia.map((e) => ({
-        ...transladar(e, DESLOCAMENTO_COLAR, -DESLOCAMENTO_COLAR),
-        id: crypto.randomUUID(),
-      }))
+      // Cada peça copiada ganha um grupo novo (senão a cópia se misturaria com a original)
+      const grupos = new Map<string, GrupoPeca>()
+      const novas: Entidade[] = s.areaTransferencia.map((e) => {
+        let peca = e.peca
+        if (peca) {
+          if (!grupos.has(peca.id)) grupos.set(peca.id, { id: crypto.randomUUID(), nome: peca.nome })
+          peca = grupos.get(peca.id)
+        }
+        return { ...transladar(e, DESLOCAMENTO_COLAR, -DESLOCAMENTO_COLAR), id: crypto.randomUUID(), peca }
+      })
       mutar((l) => [...l, ...novas])
       // A próxima colagem continua em cascata a partir destas cópias
       set({ areaTransferencia: novas, selecao: novas.map((e) => e.id) })

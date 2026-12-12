@@ -4,7 +4,10 @@
 
 export type Ponto = { x: number; y: number }
 
-type Base = { id: string }
+/** Peça pronta (catálogo) a que o objeto pertence: serve para agrupar e listar as peças. */
+export type GrupoPeca = { id: string; nome: string }
+
+type Base = { id: string; peca?: GrupoPeca }
 
 export type Linha = Base & {
   tipo: 'linha'

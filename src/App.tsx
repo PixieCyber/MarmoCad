@@ -1,6 +1,7 @@
 import { Canvas } from './modules/desenhos/components/Canvas'
 import { Barra } from './modules/desenhos/components/Barra'
 import { Propriedades } from './modules/desenhos/components/Propriedades'
+import { PainelPecas } from './modules/desenhos/components/PainelPecas'
 import { useDesenhoStore } from './modules/desenhos/store'
 import { useAtalhos } from './modules/desenhos/useAtalhos'
 import { PX_POR_MM } from './modules/desenhos/engine/viewport'
@@ -94,6 +95,7 @@ export default function App() {
 
       <div className="flex min-h-0 flex-1">
         <Barra />
+        <PainelPecas />
         <main className="min-w-0 flex-1">
           <Canvas />
         </main>

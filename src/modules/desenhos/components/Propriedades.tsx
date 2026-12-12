@@ -207,6 +207,7 @@ export function Propriedades() {
   const duplicar = useDesenhoStore((s) => s.duplicar)
   const apagar = useDesenhoStore((s) => s.apagarSelecao)
   const cotar = useDesenhoStore((s) => s.cotarSelecao)
+  const selecionarPeca = useDesenhoStore((s) => s.selecionarPeca)
 
   const [dx, setDx] = useState('0')
   const [dy, setDy] = useState('0')
@@ -228,6 +229,15 @@ export function Propriedades() {
       <h2 className="text-sm font-semibold">
         {unica ? NOMES[unica.tipo] : `${sel.length} objetos selecionados`}
       </h2>
+
+      {unica?.peca && (
+        <div className="flex flex-col gap-1 rounded bg-slate-50 p-2">
+          <span className="text-xs text-slate-500">Parte da peça: {unica.peca.nome}</span>
+          <button className={botao} onClick={() => selecionarPeca(unica.peca!.id)}>
+            Selecionar peça inteira
+          </button>
+        </div>
+      )}
 
       {unica?.tipo === 'linha' && <CamposLinha e={unica} salvar={salvar} />}
       {unica?.tipo === 'retangulo' && <CamposRetangulo e={unica} salvar={salvar} />}

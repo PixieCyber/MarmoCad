@@ -16,6 +16,8 @@ const ICONES: Record<FerramentaId, React.ReactNode> = {
 export function Barra() {
   const ferramenta = useDesenhoStore((s) => s.ferramenta)
   const selecionar = useDesenhoStore((s) => s.selecionarFerramenta)
+  const pecasAberto = useDesenhoStore((s) => s.painelPecas)
+  const alternarPecas = useDesenhoStore((s) => s.alternarPainelPecas)
 
   return (
     <nav className="flex w-12 flex-col items-center gap-1 border-r border-slate-200 bg-white py-2">
@@ -47,6 +49,29 @@ export function Barra() {
           </button>
         )
       })}
+
+      <button
+        onClick={alternarPecas}
+        title="Peças prontas"
+        aria-label="Peças prontas"
+        aria-pressed={pecasAberto}
+        className={`mt-auto flex h-10 w-10 items-center justify-center rounded ${
+          pecasAberto ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100'
+        }`}
+      >
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
+        </svg>
+      </button>
     </nav>
   )
 }

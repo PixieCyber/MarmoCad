@@ -2,7 +2,7 @@
 
 Editor de desenhos técnicos 2D para marmorarias, direto no navegador. Estilo CAD: escala, réguas, grade, snap e cotas. Pensado para ser fácil e intuitivo, e para virar um módulo do MarmorePro.
 
-> Status: em desenvolvimento (Sprint 4 concluída)
+> Status: em desenvolvimento (Sprint 5 concluída)
 
 ## Objetivo
 
@@ -41,6 +41,7 @@ src/modules/desenhos/
     snap.ts         Pontos de imãs
     geometry.ts     Funções geométricas puras
   tools/            Uma ferramenta por arquivo
+  pecas/catalogo.ts Catálogo de peças prontas (bancada, lavatório, L, U...)
   store.ts          Estado global e histórico
   components/       Canvas, barra de ferramentas, painéis
 ```
@@ -99,10 +100,13 @@ Entrega: desenhos podem ser corrigidos sem refazer.
 Entrega: desenho cotado e com escala.
 
 ### Sprint 5: Peças prontas
-- [ ] Bancada retangular
-- [ ] Lavatório com cuba e recortes
-- [ ] Prateleira, soleira e peitoril
-- [ ] Bancada em L e em U
+- [x] Bancada retangular
+- [x] Lavatório com cuba e recortes
+- [x] Prateleira, soleira e peitoril
+- [x] Bancada em L e em U
+
+- [x] Catálogo com miniatura, medidas editáveis e opção de inserir com cotas
+- [x] Peças agrupadas ("Selecionar peça inteira"), base para a lista de peças da Sprint 7
 
 Entrega: peças geradas em segundos a partir das medidas.
 
