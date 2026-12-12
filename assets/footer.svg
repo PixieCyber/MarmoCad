@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 110" width="1200" height="110" role="img" aria-label="Feito por Gabrielly Santos Nunes">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1E1B4B"/>
+      <stop offset="1" stop-color="#0B1020"/>
+    </linearGradient>
+    <pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M20 0H0V20" fill="none" stroke="#8B5CF6" stroke-opacity="0.10"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="110" rx="14" fill="url(#bg)"/>
+  <rect width="1200" height="110" rx="14" fill="url(#g)"/>
+  <g font-family="ui-sans-serif, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">
+    <text x="600" y="50" font-size="20" fill="#E0E7FF">Aprendo construindo, um commit de cada vez.</text>
+    <text x="600" y="78" font-size="14" fill="#A5B4FC" letter-spacing="2">GABRIELLY SANTOS NUNES  ·  @PIXIECYBER</text>
+  </g>
+</svg>

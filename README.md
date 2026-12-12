@@ -1,148 +1,155 @@
-# MarmoCAD
+[![MarmoCAD: desenhos técnicos para marmorarias, direto no navegador](assets/banner.svg)](https://github.com/PixieCyber/MarmoCad)
 
-Editor de desenhos técnicos 2D para marmorarias, direto no navegador. Estilo CAD: escala, réguas, grade, snap e cotas. Pensado para ser fácil e intuitivo, e para virar um módulo do MarmorePro.
+### Desenhe a peça, defina a escala e saia com o projeto pronto para a produção.
 
-> Status: em desenvolvimento (Sprint 7 concluída)
+[![Status](https://img.shields.io/badge/status-em_desenvolvimento-8B5CF6?style=flat-square&labelColor=0B1020)](#jornada-em-sprints)
+[![Sprint](https://img.shields.io/badge/sprint-7_de_9_conclu%C3%ADda-1E1B4B?style=flat-square&labelColor=0B1020)](#jornada-em-sprints)
+[![Próximo](https://img.shields.io/badge/pr%C3%B3ximo-integra%C3%A7%C3%A3o_com_o_sistema-F59E0B?style=flat-square&labelColor=0B1020)](#jornada-em-sprints)
+[![Dados](https://img.shields.io/badge/dados-no_navegador-1E1B4B?style=flat-square&labelColor=0B1020)](#salvamento-e-backup)
+[![Licença](https://img.shields.io/badge/licen%C3%A7a-todos_os_direitos_reservados-1E1B4B?style=flat-square&labelColor=0B1020)](#licença)
 
-## Objetivo
+[![](assets/divider.svg)](#sobre-o-projeto)
 
-Permitir que o marmorista desenhe qualquer peça de pedra (bancadas, lavatórios, prateleiras, soleiras, peças em L ou U, recortes) com medidas exatas, e gere o projeto pronto para produção: desenho cotado, dados do cliente e do pedido, e lista de materiais.
+## Sobre o projeto
 
-## Funcionalidades previstas
+[#sobre-o-projeto](#sobre-o-projeto)
 
-- Desenho livre com mouse: linha, polilinha, retângulo, círculo e arco
-- Medidas exatas digitadas durante o desenho
-- Zoom, pan, grade e réguas em milímetros
-- Snap (pontos finais, meio, centro, grade) e modo ortogonal
-- Seleção, mover, copiar, apagar, desfazer e refazer
-- Cotas (dimensões) automáticas
-- Peças prontas: bancada, lavatório com cuba, prateleira, bancada em L
-- Salvamento no navegador com backup (baixar e restaurar)
-- Exportação em PDF com escala, PNG e lista de peças para plano de corte
-- Legenda no PDF: marmoraria, cliente, número do pedido, lista de materiais e desenho
+O MarmoCAD é um editor de desenhos técnicos 2D feito para quem trabalha com pedra. Ele tem a lógica de um CAD (escala, réguas em milímetros, grade, snap e cotas), mas pensado para ser simples: o marmorista desenha a bancada, o lavatório ou a soleira com medidas exatas e exporta o projeto com os dados do cliente, o número do pedido e a lista de peças.
 
-## Stack
+| **🎯 Objetivo**<br>Projeto cotado e pronto<br>para o cliente e para a produção | **🧱 Stack**<br>React, TypeScript e SVG<br>com motor de desenho próprio | **☁️ Agora**<br>Dados no navegador<br>nuvem na AWS no futuro |
+| :--- | :--- | :--- |
 
-- React + TypeScript + Vite
-- Tailwind CSS
-- Zustand (estado e histórico)
-- SVG com motor de desenho próprio
-- IndexedDB (dados no navegador, por enquanto)
-- jsPDF + svg2pdf (exportação em PDF)
-- Deploy: Vercel. Futuro: sincronização na AWS (DynamoDB)
+[![](assets/divider.svg)](#veja-funcionando)
+
+## Veja funcionando
+
+[#veja-funcionando](#veja-funcionando)
+
+| Editor | PDF exportado |
+| :---: | :---: |
+| ![Editor do MarmoCAD com uma bancada em L cotada](assets/editor.png) | ![Página 1 do PDF com desenho, cotas e legenda](assets/pdf.png) |
+| Bancada em L inserida do catálogo, já com cotas | Desenho em escala 1:15 com a legenda do pedido |
+
+[![](assets/divider.svg)](#o-que-ele-faz)
+
+## O que ele faz
+
+[#o-que-ele-faz](#o-que-ele-faz)
+
+| | |
+| :--- | :--- |
+| **Desenho livre**<br>Linha, polilinha, retângulo, círculo e arco, com o mouse e com medidas digitadas (`800`, `2000x600`, `d300`). | **Precisão de CAD**<br>Zoom, pan, grade e réguas em mm, snap (extremo, meio, centro, grade) e modo ortogonal. |
+| **Edição sem medo**<br>Seleção por caixa, mover, copiar, apagar, desfazer e refazer. | **Cotas**<br>Cotas manuais e automáticas, com texto legível em qualquer escala. |
+| **Peças prontas**<br>Bancada, lavatório com cuba, prateleira, soleira, peitoril e bancadas em L e em U, a partir das medidas. | **Escala e folha**<br>Escolha de escala (1:1 até 1:500) e moldura A4 ou A3 para ver o que cabe no papel. |
+| **Projetos salvos**<br>Salvamento automático, vários projetos e backup para baixar e restaurar. | **Exportação**<br>PDF vetorial, PNG em 300 dpi e lista de peças em CSV para o plano de corte. |
+
+[![](assets/divider.svg)](#atalhos)
+
+## Atalhos
+
+[#atalhos](#atalhos)
+
+| Ferramentas | Teclas | Edição | Teclas |
+| :--- | :--- | :--- | :--- |
+| Selecionar | `S` | Desfazer / Refazer | `Ctrl+Z` / `Ctrl+Y` |
+| Linha | `L` | Copiar / Colar / Duplicar | `Ctrl+C` / `Ctrl+V` / `Ctrl+D` |
+| Polilinha | `P` | Selecionar tudo | `Ctrl+A` |
+| Retângulo | `R` | Salvar agora | `Ctrl+S` |
+| Círculo | `C` | Cancelar | `Esc` |
+| Arco | `A` | Ortogonal (ORTO) | `F8` |
+| Cota | `D` | Snap | `F3` |
+| Mão (pan) | `M` ou espaço | Apagar | `Delete` |
+
+[![](assets/divider.svg)](#salvamento-e-backup)
+
+## Salvamento e backup
+
+[#salvamento-e-backup](#salvamento-e-backup)
+
+Os projetos ficam no navegador (IndexedDB), com salvamento automático. Como cada navegador guarda os seus próprios dados, o app tem backup: **Projetos → Baixar backup de todos** gera um arquivo `.json`, e **Restaurar backup** traz os projetos de volta sem apagar nada do que já existe. Arquivos danificados são recusados ou limpos antes de entrar.
+
+[![](assets/divider.svg)](#stack-tecnológica)
+
+## Stack tecnológica
+
+[#stack-tecnológica](#stack-tecnológica)
+
+[![React](https://img.shields.io/badge/React-1E1B4B?style=flat-square&logo=react&logoColor=C4B5FD&labelColor=0B1020)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-1E1B4B?style=flat-square&logo=typescript&logoColor=C4B5FD&labelColor=0B1020)](https://www.typescriptlang.org)
+[![Vite](https://img.shields.io/badge/Vite-1E1B4B?style=flat-square&logo=vite&logoColor=C4B5FD&labelColor=0B1020)](https://vite.dev)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-1E1B4B?style=flat-square&logo=tailwindcss&logoColor=C4B5FD&labelColor=0B1020)](https://tailwindcss.com)
+[![Zustand](https://img.shields.io/badge/Zustand-1E1B4B?style=flat-square&labelColor=0B1020)](https://zustand.docs.pmnd.rs)
+[![SVG](https://img.shields.io/badge/SVG-motor_pr%C3%B3prio-8B5CF6?style=flat-square&logo=svg&logoColor=C4B5FD&labelColor=0B1020)](#arquitetura)
+[![IndexedDB](https://img.shields.io/badge/IndexedDB-1E1B4B?style=flat-square&labelColor=0B1020)](#salvamento-e-backup)
+[![jsPDF](https://img.shields.io/badge/jsPDF-1E1B4B?style=flat-square&labelColor=0B1020)](https://github.com/parallax/jsPDF)
+[![Vercel](https://img.shields.io/badge/Vercel-1E1B4B?style=flat-square&logo=vercel&logoColor=C4B5FD&labelColor=0B1020)](https://vercel.com)
+[![AWS](https://img.shields.io/badge/AWS-planejado-F59E0B?style=flat-square&logo=amazonwebservices&logoColor=0B1020&labelColor=0B1020)](#jornada-em-sprints)
+
+[![](assets/divider.svg)](#arquitetura)
 
 ## Arquitetura
 
+[#arquitetura](#arquitetura)
+
 ```
 src/modules/desenhos/
-  types.ts          Modelo de dados (Desenho, Entidade)
-  engine/
-    viewport.ts     Conversão mm <-> tela, zoom e pan
-    snap.ts         Pontos de imãs
-    geometry.ts     Funções geométricas puras
-  tools/            Uma ferramenta por arquivo
-  pecas/catalogo.ts Catálogo de peças prontas (bancada, lavatório, L, U...)
-  store.ts          Estado global e histórico
-  components/       Canvas, barra de ferramentas, painéis
+  types.ts            Modelo de dados (Desenho, Entidade)
+  store.ts            Estado global (Zustand) e histórico
+  engine/             Viewport, grade, snap, geometria, arcos, cotas, seleção
+  tools/              Ferramentas de desenho
+  pecas/catalogo.ts   Catálogo de peças prontas
+  persistencia/       IndexedDB, autosave, backup e validação dos dados
+  exportar/           Folha, PDF, PNG, CSV e lista de peças
+  components/         Canvas, barra, painéis e janelas
 ```
 
 Regras do projeto:
 
 1. O modelo guarda sempre milímetros, nunca pixels.
 2. O eixo Y do CAD cresce para cima. A inversão acontece só no `viewport.ts`.
-3. Cada ferramenta é independente e tem `onPointerDown`, `onPointerMove` e `onPointerUp`.
-4. `clienteId` e `pedido` são campos simples, para facilitar a integração com o MarmorePro.
+3. O motor de desenho é próprio, em SVG, sem biblioteca de canvas.
+4. Todo dado que vem do banco ou de arquivo é tratado como não confiável e validado antes de entrar.
+5. `clienteId` e `pedido` são campos simples, para facilitar a integração com o sistema da marmoraria.
 
-## Roadmap em sprints
+[![](assets/divider.svg)](#jornada-em-sprints)
 
-Cada sprint termina com algo funcionando e publicado na Vercel.
+## Jornada em sprints
 
-### Sprint 0: Setup
-- [x] Repositório público no GitHub
-- [x] Projeto Vite (React + TS), Tailwind e Zustand
-- [ ] Deploy na Vercel
-- [x] README publicado
+[#jornada-em-sprints](#jornada-em-sprints)
 
-Entrega: site no ar com tela inicial.
+Cada sprint termina com algo funcionando.
 
-### Sprint 1: Modelo e viewport
-- [x] `types.ts` com `Desenho` e `Entidade`
-- [x] `viewport.ts` (mundo <-> tela, zoom, pan)
-- [x] Canvas SVG com grade
-- [x] Réguas horizontal e vertical em mm
+| | Sprint | Entrega | Status |
+| :-: | :--- | :--- | :-: |
+| 00 | Setup | Repositório, Vite, Tailwind, Zustand e deploy | ✅ |
+| 01 | Modelo e viewport | Canvas SVG com grade, zoom, pan e réguas em mm | ✅ |
+| 02 | Ferramentas básicas | Linha, retângulo e círculo com snap, ORTO e medida digitada | ✅ |
+| 03 | Edição | Seleção, mover, copiar, apagar, desfazer e refazer | ✅ |
+| 04 | Cotas e escala | Cotas, escala, polilinha, arco e folha A4/A3 | ✅ |
+| 05 | Peças prontas | Catálogo: bancada, lavatório, prateleira, soleira, peitoril, L e U | ✅ |
+| 06 | Projetos salvos | IndexedDB, dados do pedido e backup | ✅ |
+| 07 | Exportação | PDF com legenda, PNG e lista de peças para o plano de corte | ✅ |
+| 08 | Integração | Módulo dentro do sistema da marmoraria, com cliente e pedido | ![planejado](https://img.shields.io/badge/planejado-F59E0B?style=flat-square&labelColor=0B1020) |
+| 09 | Nuvem | Sincronização e autenticação na AWS | ![futuro](https://img.shields.io/badge/futuro-1E1B4B?style=flat-square&labelColor=0B1020) |
 
-Entrega: área de desenho com zoom, pan, grade e réguas.
-
-### Sprint 2: Ferramentas básicas
-- [x] Linha, retângulo e círculo
-- [x] Snap na grade e nos pontos das entidades
-- [x] Modo ortogonal
-- [x] Digitar a medida exata ao desenhar
-
-Entrega: é possível desenhar uma peça simples com medidas exatas.
-
-### Sprint 3: Edição
-- [x] Selecionar (clique e caixa)
-- [x] Mover, copiar e apagar
-- [x] Desfazer e refazer
-- [x] Painel de propriedades da entidade
-
-Entrega: desenhos podem ser corrigidos sem refazer.
-
-### Sprint 4: Cotas e escala
-- [x] Cotas lineares
-- [x] Escolha de escala (1:1, 1:5, 1:10, 1:20, 1:50)
-- [x] Polilinha e arco
-- [x] Cotas automáticas (linha, retângulo, polilinha e círculo)
-- [x] Moldura da folha (A4/A3) na escala escolhida
-- [x] Área e perímetro no painel de propriedades
-
-Entrega: desenho cotado e com escala.
-
-### Sprint 5: Peças prontas
-- [x] Bancada retangular
-- [x] Lavatório com cuba e recortes
-- [x] Prateleira, soleira e peitoril
-- [x] Bancada em L e em U
-
-- [x] Catálogo com miniatura, medidas editáveis e opção de inserir com cotas
-- [x] Peças agrupadas ("Selecionar peça inteira"), base para a lista de peças da Sprint 7
-
-Entrega: peças geradas em segundos a partir das medidas.
-
-### Sprint 6: Projetos salvos
-- [x] Salvar e abrir desenhos no IndexedDB (salvamento automático, Ctrl+S)
-- [x] Dados do projeto: marmoraria, cliente, número do pedido, material e observações
-- [x] Backup: baixar e restaurar (nunca sobrescreve; arquivos danificados são ignorados)
-
-Entrega: projetos não se perdem ao fechar o navegador.
-
-### Sprint 7: Exportação
-- [x] PDF vetorial com escala, desenho, legenda (marmoraria, cliente, pedido, material) e lista de materiais (página 2)
-- [x] PNG em 300 dpi
-- [x] Lista de peças para o plano de corte (CSV; peças iguais agrupadas, recortes descontados da área)
-
-Entrega: projeto pronto para enviar ao cliente e para a produção.
-
-### Sprint 8: Integração com o MarmorePro
-- [ ] Copiar o módulo para o MarmorePro e criar a rota `/desenhos`
-- [ ] Cliente e pedido vindos do cadastro do MarmorePro
-- [ ] Lista de peças enviada ao MarmoCut
-
-Entrega: módulo de desenhos dentro do sistema.
-
-### Sprint 9: Nuvem (futuro)
-- [ ] Sincronização com AWS (DynamoDB)
-- [ ] Autenticação
+[![](assets/divider.svg)](#como-rodar)
 
 ## Como rodar
+
+[#como-rodar](#como-rodar)
 
 ```bash
 npm install
 npm run dev
 ```
 
+Para gerar a versão de produção: `npm run build`.
+
 ## Licença
+
+[#licença](#licença)
 
 Copyright © 2026 Gabrielly Santos Nunes ([@PixieCyber](https://github.com/PixieCyber)).
 Todos os direitos reservados.
+
+[![Feito por Gabrielly Santos Nunes](assets/footer.svg)](https://github.com/PixieCyber)
