@@ -1,5 +1,6 @@
 import type * as THREE from 'three'
 import type { Modelo3D } from './modelo3d'
+import { recortarNaCaixa } from '../exportar/pecas'
 
 type Three = typeof import('three')
 
@@ -239,7 +240,9 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
 
     // Bacia esculpida: a boca vira furo nas camadas de cima e as paredes inclinadas descem até o fundo
     const esc = p.bacia?.tipo === 'esculpida' ? p.bacia : null
-    const pb = esc ? Math.min(esc.prof, T0 - 3) : 0
+    // Bacia mais funda que a pedra: a boca atravessa o tampo e um bloco abaixo segura o fundo
+    const atravessa = !!esc && esc.prof > T0 - 3
+    const pb = esc ? (atravessa ? T0 : esc.prof) : 0
     const hAlto = Math.max(pb, rr)
 
     const camada = (cont: { x: number; y: number }[], holes: { x: number; y: number }[][], z0: number, depth: number, linhas: boolean) => {
@@ -249,8 +252,21 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
       solido(g, matPedra, linhas)
     }
     const comBoca = esc ? [...p.furos, p.bacia!.boca] : p.furos
+    const furosCorpo = atravessa ? comBoca : p.furos
     const unico = hAlto === 0
-    camada(p.contorno, p.furos, 0, T0 - hAlto, unico)
+    // Pingadeira: friso de 8 x 6 mm na face de baixo, atravessando a peça (só em peça sem furos)
+    const gr = p.pingadeiraY !== undefined && furosCorpo.length === 0 && T0 > 14 ? 6 : 0
+    if (gr > 0) {
+      const y = p.pingadeiraY!
+      camada(p.contorno, furosCorpo, gr, T0 - hAlto - gr, false)
+      for (const caixaBaixo of [
+        { minX: -1e9, maxX: 1e9, minY: -1e9, maxY: y - 4 },
+        { minX: -1e9, maxX: 1e9, minY: y + 4, maxY: 1e9 },
+      ]) {
+        const poly = recortarNaCaixa(p.contorno, caixaBaixo)
+        if (poly.length >= 3) camada(poly, [], 0, gr, false)
+      }
+    } else camada(p.contorno, furosCorpo, 0, T0 - hAlto, unico)
     if (pb > rr) camada(p.contorno, comBoca, T0 - pb, pb - rr, false)
     if (rr > 0) {
       const topo = anelDeslocado(p.contorno, dist)
@@ -266,15 +282,26 @@ export function criarCena(T: Three, m: Modelo3D): Cena {
     }
     if (esc) {
       const fundo = esc.fundo ?? esc.boca
-      loft([{ pts: esc.boca, z: T0 }, { pts: fundo, z: T0 - pb }], matEsculpida)
+      const prof = esc.prof
+      loft([{ pts: esc.boca, z: T0 }, { pts: fundo, z: T0 - prof }], matEsculpida)
+      if (atravessa) {
+        // Bloco sob o tampo, em volta da bacia, e chapa de fechamento embaixo do fundo
+        const base = T0 - prof - 15
+        const anel = new T.ExtrudeGeometry(forma(esc.boca, [fundo]), { depth: -base, bevelEnabled: false })
+        anel.translate(0, 0, base)
+        solido(anel, matPedra, false)
+        const tampa = new T.ExtrudeGeometry(forma(fundo, []), { depth: 15, bevelEnabled: false })
+        tampa.translate(0, 0, base)
+        solido(tampa, matPedra, false)
+      }
       const piso = new T.ShapeGeometry(forma(fundo, []))
-      piso.translate(0, 0, T0 - pb)
+      piso.translate(0, 0, T0 - prof)
       const mp = new T.Mesh(piso, matEsculpida)
       mp.receiveShadow = true
       grupo.add(mp)
       const c = centroDe(esc.boca)
-      rotulos.push({ txt: `cuba ${Math.round(pb)}`, x: c.x, y: c.y, z: T0 - pb + 40 })
-      profMax = Math.max(profMax, pb)
+      rotulos.push({ txt: `cuba ${Math.round(prof)}`, x: c.x, y: c.y, z: T0 - prof + 40 })
+      profMax = Math.max(profMax, prof)
     }
 
     // Cuba de apoio: vasilha de porcelana sobre a pedra

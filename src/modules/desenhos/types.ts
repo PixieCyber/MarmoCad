@@ -23,6 +23,10 @@ export type GrupoPeca = {
     /** Bacia desenhada por linhas: de apoio (sobe acima da pedra) ou esculpida na pedra */
     bacia?: { tipo: 'apoio' | 'esculpida' | 'semi'; prof: number }
     /** Nicho: medidas externas, espessuras e número de prateleiras (monta as peças em 3D) */
+    /** Pingadeira: distância (mm) da borda da frente até o friso na face de baixo */
+    pingadeira?: number
+    /** Espelho: peça em pé no fundo da bancada, sobre o tampo */
+    espelho?: { altura: number; esp: number }
     nicho?: { L: number; H: number; e: number; D: number; t: number; n: number }
   }
 }

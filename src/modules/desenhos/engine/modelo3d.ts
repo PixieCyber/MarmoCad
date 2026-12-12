@@ -18,6 +18,8 @@ export type Placa3D = {
   borda: 0 | 1 | 2
   /** Lados com acabamento (f, t, e, d); com os quatro, vale para todas as bordas do contorno */
   bordaLados: string
+  /** Friso da pingadeira na face de baixo: y (planta) do meio do friso */
+  pingadeiraY?: number
   /** Bacia desenhada por linhas: de apoio (sobe acima da pedra) ou esculpida (desce na pedra) */
   bacia?: { tipo: 'apoio' | 'esculpida' | 'semi'; prof: number; boca: P[]; fundo: P[] | null; redonda: boolean }
   espessura: number
@@ -158,6 +160,13 @@ export function modeloDoDesenho(d: Desenho): Modelo3D {
       g.tridi.bacia && boca
         ? { tipo: g.tridi.bacia.tipo, prof: g.tridi.bacia.prof, boca: boca.poly, fundo: fundo?.poly ?? null, redonda: boca.redonda }
         : undefined
+    const esp = g.tridi.espelho
+    if (esp) {
+      const xs = contorno.map((q) => q.x)
+      const ys = contorno.map((q) => q.y)
+      const yMax = Math.max(...ys)
+      caixas.push({ x0: Math.min(...xs), x1: Math.max(...xs), y0: yMax - esp.esp, y1: yMax, z0: g.tridi.espessura, z1: g.tridi.espessura + esp.altura })
+    }
     placas.push({
       nome: g.nome,
       contorno,
@@ -165,6 +174,7 @@ export function modeloDoDesenho(d: Desenho): Modelo3D {
       cubas,
       borda: g.tridi.borda ?? 0,
       bordaLados: g.tridi.bordaLados ?? 'ftde',
+      ...(g.tridi.pingadeira ? { pingadeiraY: Math.min(...contorno.map((q) => q.y)) + g.tridi.pingadeira } : {}),
       ...(bacia ? { bacia } : {}),
       espessura: g.tridi.espessura,
       saias: s ? saiasDe(contorno, s.lados, s.altura, s.esp) : [],

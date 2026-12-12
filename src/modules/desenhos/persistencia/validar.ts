@@ -36,6 +36,9 @@ function grupo(x: unknown): GrupoPeca | undefined {
       ba && (ba.tipo === 'apoio' || ba.tipo === 'esculpida' || ba.tipo === 'semi') && ok(ba.prof) && ba.prof > 0 && ba.prof < 2000
         ? { tipo: ba.tipo as 'apoio' | 'esculpida' | 'semi', prof: ba.prof }
         : undefined
+    const pingadeira = ok(t.pingadeira) && t.pingadeira > 0 && t.pingadeira < 5000 ? t.pingadeira : undefined
+    const es = obj(t.espelho)
+    const espelho = es && ok(es.altura) && es.altura > 0 && es.altura < 5000 && ok(es.esp) && es.esp > 0 && es.esp < 1000 ? { altura: es.altura, esp: es.esp } : undefined
     const ni = obj(t.nicho)
     const nicho =
       ni && [ni.L, ni.H, ni.e, ni.D, ni.t].every((q) => ok(q) && q > 0 && q < 20000) && ok(ni.n) && ni.n >= 0 && ni.n <= 20
@@ -44,6 +47,8 @@ function grupo(x: unknown): GrupoPeca | undefined {
     tridi = {
       espessura: t.espessura,
       ...(nicho ? { nicho } : {}),
+      ...(espelho ? { espelho } : {}),
+      ...(pingadeira ? { pingadeira } : {}),
       ...(saia && saia.lados ? { saia } : {}),
       ...(cubaProf ? { cubaProf } : {}),
       ...(borda ? { borda, bordaLados: bordaLados || 'ftde' } : {}),
