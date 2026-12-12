@@ -5,9 +5,15 @@
 export type Ponto = { x: number; y: number }
 
 /** Peça pronta (catálogo) a que o objeto pertence: serve para agrupar e listar as peças. */
-export type GrupoPeca = { id: string; nome: string }
+export type GrupoPeca = {
+  id: string
+  nome: string
+  /** Itens deixados "a critério do marmorista" nesta peça */
+  criterio?: string[]
+}
 
-type Base = { id: string; peca?: GrupoPeca }
+/** `zona`: o objeto marca a ÁREA MOLHADA da peça (retângulo ou polígono). O resto da peça é área seca. */
+type Base = { id: string; peca?: GrupoPeca; zona?: 'molhada' }
 
 export type Linha = Base & {
   tipo: 'linha'

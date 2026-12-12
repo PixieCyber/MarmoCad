@@ -14,6 +14,9 @@ type FormaProps = {
   cor: string
 }
 
+/** Área molhada: preenchimento azul translúcido com borda tracejada */
+const PROPS_ZONA = { fill: '#3b82f6', fillOpacity: 0.28, stroke: '#2563eb', strokeDasharray: '6 4', strokeWidth: 1 }
+
 export function Forma({ e, v, k, cor }: FormaProps) {
   const T = (p: Ponto) => mundoParaTela(p, v)
 
@@ -32,6 +35,7 @@ export function Forma({ e, v, k, cor }: FormaProps) {
           y={Math.min(a.y, b.y)}
           width={Math.abs(b.x - a.x)}
           height={Math.abs(b.y - a.y)}
+          {...(e.zona ? PROPS_ZONA : {})}
         />
       )
     }
@@ -46,7 +50,7 @@ export function Forma({ e, v, k, cor }: FormaProps) {
           return `${t.x},${t.y}`
         })
         .join(' ')
-      return e.fechada ? <polygon points={pts} /> : <polyline points={pts} fill="none" />
+      return e.fechada ? <polygon points={pts} {...(e.zona ? PROPS_ZONA : {})} /> : <polyline points={pts} fill="none" />
     }
     case 'arco': {
       const a = T(pontoNoAngulo(e, e.anguloInicio))

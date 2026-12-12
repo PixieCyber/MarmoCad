@@ -86,15 +86,28 @@ export async function gerarPdf(d: Desenho, tam: TamanhoFolha): Promise<Blob> {
   y += 4
 
   const D = W - M // borda direita
-  const cols = [
-    { t: 'Nº', x: M, a: 'left' as const },
-    { t: 'Peça', x: M + 12, a: 'left' as const },
-    { t: 'Comprimento (mm)', x: D - 100, a: 'right' as const },
-    { t: 'Largura (mm)', x: D - 70, a: 'right' as const },
-    { t: 'Qtd', x: D - 50, a: 'right' as const },
-    { t: 'Recortes', x: D - 32, a: 'right' as const },
-    { t: 'Área total (m²)', x: D, a: 'right' as const },
-  ]
+  const comZona = lista.areaMolhadaTotal > 0
+  const cols = comZona
+    ? [
+        { t: 'Nº', x: M, a: 'left' as const },
+        { t: 'Peça', x: M + 12, a: 'left' as const },
+        { t: 'Compr. (mm)', x: D - 138, a: 'right' as const },
+        { t: 'Larg. (mm)', x: D - 112, a: 'right' as const },
+        { t: 'Qtd', x: D - 96, a: 'right' as const },
+        { t: 'Recortes', x: D - 80, a: 'right' as const },
+        { t: 'Molhada (m²)', x: D - 52, a: 'right' as const },
+        { t: 'Seca (m²)', x: D - 28, a: 'right' as const },
+        { t: 'Total (m²)', x: D, a: 'right' as const },
+      ]
+    : [
+        { t: 'Nº', x: M, a: 'left' as const },
+        { t: 'Peça', x: M + 12, a: 'left' as const },
+        { t: 'Comprimento (mm)', x: D - 100, a: 'right' as const },
+        { t: 'Largura (mm)', x: D - 70, a: 'right' as const },
+        { t: 'Qtd', x: D - 50, a: 'right' as const },
+        { t: 'Recortes', x: D - 32, a: 'right' as const },
+        { t: 'Área total (m²)', x: D, a: 'right' as const },
+      ]
 
   const cabecalho = () => {
     pdf.setDrawColor(17, 17, 17)
@@ -112,28 +125,37 @@ export async function gerarPdf(d: Desenho, tam: TamanhoFolha): Promise<Blob> {
     y += 6
   }
   lista.itens.forEach((it, i) => {
-    if (y > H - M - 14) {
+    if (y > H - M - (it.criterio.length ? 20 : 14)) {
       pdf.addPage(tam.toLowerCase(), 'landscape')
       y = M + 6
       cabecalho()
     }
     const v = [
       String(i + 1),
-      caber(it.nome, 3.8, W - 2 * M - 125),
+      caber(it.nome, 3.8, W - 2 * M - (comZona ? 170 : 125)),
       String(it.comprimento),
       String(it.largura),
       String(it.quantidade),
       String(it.recortes),
+      ...(comZona ? [fmtM2(it.areaMolhada * it.quantidade), fmtM2(it.areaSeca * it.quantidade)] : []),
       fmtM2(it.area * it.quantidade),
     ]
     cols.forEach((c, j) => txt(v[j], c.x, 3.8, false, c.a))
     y += 5.8
+    if (it.criterio.length) {
+      txt(caber(`A critério do marmorista: ${it.criterio.join('; ')}`, 3.2, W - 2 * M - 14), M + 12, 3.2)
+      y += 5
+    }
   })
   pdf.setLineWidth(0.4)
   pdf.line(M, y - 3, W - M, y - 3)
   y += 2
   txt(`Total: ${lista.totalPecas} peça(s)`, M, 3.8, true)
   txt(`${fmtM2(lista.areaTotal)} m²`, W - M, 3.8, true, 'right')
+  if (comZona) {
+    y += 5.5
+    txt(`Área molhada: ${fmtM2(lista.areaMolhadaTotal)} m²   |   Área seca: ${fmtM2(lista.areaSecaTotal)} m²`, W - M, 3.8, true, 'right')
+  }
 
   return pdf.output('blob')
 }

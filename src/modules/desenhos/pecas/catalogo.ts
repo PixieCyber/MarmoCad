@@ -12,6 +12,8 @@ export type CampoPeca = {
   /** Se existir, o campo vira uma lista de opções */
   opcoes?: { valor: number; rotulo: string }[]
   dica?: string
+  /** Se existir, o campo só aparece quando devolve true (com os valores atuais da peça) */
+  visivel?: (v: Valores) => boolean
 }
 
 /** Objeto gerado; `cotar` marca o que recebe cotas automáticas ao inserir. */
@@ -23,6 +25,17 @@ export type ItemGerado = {
   /** Nome da peça separada na lista (vários grupos podem ter o mesmo nome: peças iguais somam a quantidade). Padrão: o próprio `grupo`. */
   grupoNome?: string
 }
+
+/** Itens que o marmorista pode deixar "a critério dele" em cada peça. */
+export const CRITERIOS_MARMORISTA = [
+  'Medidas finais (conferir no local)',
+  'Posição da cuba',
+  'Furo da torneira e do ralo',
+  'Caimento da água',
+  'Acabamento das bordas',
+  'Pingadeira e frisos',
+  'Emendas e junções',
+] as const
 
 export type GrupoCatalogo = 'pecas' | 'lavatorios' | 'nichos'
 
@@ -939,6 +952,91 @@ const nicho: PecaCatalogo = {
   },
 }
 
+/** Maior contorno fechado da peça principal (sem `grupo`): é a peça em si. */
+function contornoPrincipal(itens: ItemGerado[]) {
+  let melhor: { i: number; b: ReturnType<typeof limitesDe>; area: number } | null = null
+  itens.forEach((it, i) => {
+    if (it.grupo || it.e.zona) return
+    const fechado = it.e.tipo === 'retangulo' || (it.e.tipo === 'polilinha' && it.e.fechada)
+    if (!fechado) return
+    const b = limitesDe(it.e)
+    const area = (b.maxX - b.minX) * (b.maxY - b.minY)
+    if (!melhor || area > melhor.area) melhor = { i, b, area }
+  })
+  return melhor as { i: number; b: ReturnType<typeof limitesDe>; area: number } | null
+}
+
+/** Caixa que envolve cuba, ralo e torneira: tudo da peça principal que não é o contorno nem cota. */
+function caixaDaCuba(itens: ItemGerado[], idxContorno: number) {
+  const l = itens
+    .filter((it, i) => i !== idxContorno && !it.grupo && !it.e.zona && it.e.tipo !== 'cota')
+    .map((it) => limitesDe(it.e))
+  if (l.length === 0) return null
+  return {
+    minX: Math.min(...l.map((b) => b.minX)),
+    minY: Math.min(...l.map((b) => b.minY)),
+    maxX: Math.max(...l.map((b) => b.maxX)),
+    maxY: Math.max(...l.map((b) => b.maxY)),
+  }
+}
+
+/** Acrescenta a qualquer peça a marcação da ÁREA MOLHADA (o resto é área seca). */
+function comZona(base: PecaCatalogo): PecaCatalogo {
+  const padroes: Valores = Object.fromEntries(base.campos.map((c) => [c.id, c.padrao]))
+  const amostra = base.gerar(padroes)
+  const c0 = contornoPrincipal(amostra)
+  const temCuba = !!c0 && caixaDaCuba(amostra, c0.i) !== null
+  const modo = (v: Valores) => v.zona ?? 0
+  return {
+    ...base,
+    campos: [
+      ...base.campos,
+      campo('zona', 'Área molhada', 0, {
+        min: 0,
+        dica: 'Marca em azul no desenho; o restante da peça é área seca',
+        opcoes: [
+          { valor: 0, rotulo: 'Não marcar' },
+          ...(temCuba ? [{ valor: 1, rotulo: 'Em volta da cuba' }] : []),
+          { valor: 2, rotulo: 'Por medidas' },
+          { valor: 3, rotulo: 'Toda a peça' },
+        ],
+      }),
+      campo('zonaMargem', 'Folga em volta da cuba', 100, { min: 0, dica: 'Quanto a área molhada passa da cuba', visivel: (v) => modo(v) === 1 }),
+      campo('zonaX', 'Molhada: a partir da esq.', 0, { min: 0, visivel: (v) => modo(v) === 2 }),
+      campo('zonaY', 'Molhada: a partir da frente', 0, { min: 0, visivel: (v) => modo(v) === 2 }),
+      campo('zonaL', 'Molhada: largura', 600, { visivel: (v) => modo(v) === 2 }),
+      campo('zonaP', 'Molhada: profundidade', 200, { visivel: (v) => modo(v) === 2 }),
+    ],
+    gerar: (v) => {
+      const itens = base.gerar(v)
+      if (!(modo(v) > 0)) return itens
+      const c = contornoPrincipal(itens)
+      if (!c) return itens
+      let r = { ...c.b }
+      if (modo(v) === 1) {
+        const k = caixaDaCuba(itens, c.i)
+        if (!k) return itens
+        const m = v.zonaMargem ?? 0
+        r = {
+          minX: Math.max(c.b.minX, k.minX - m),
+          minY: Math.max(c.b.minY, k.minY - m),
+          maxX: Math.min(c.b.maxX, k.maxX + m),
+          maxY: Math.min(c.b.maxY, k.maxY + m),
+        }
+      } else if (modo(v) === 2) {
+        const x = c.b.minX + limitar(v.zonaX, 0, c.b.maxX - c.b.minX)
+        const y = c.b.minY + limitar(v.zonaY, 0, c.b.maxY - c.b.minY)
+        r = { minX: x, minY: y, maxX: Math.min(c.b.maxX, x + v.zonaL), maxY: Math.min(c.b.maxY, y + v.zonaP) }
+      }
+      if (r.maxX - r.minX <= 0 || r.maxY - r.minY <= 0) return itens
+      const zona: ItemGerado = {
+        e: { id: ID, tipo: 'retangulo', canto1: { x: r.minX, y: r.minY }, canto2: { x: r.maxX, y: r.maxY }, zona: 'molhada' },
+      }
+      return [...itens, zona]
+    },
+  }
+}
+
 export const CATALOGO: PecaCatalogo[] = [
   bancada,
   lavatorio,
@@ -955,7 +1053,7 @@ export const CATALOGO: PecaCatalogo[] = [
   lavParedeV,
   lavChanfradoV,
   nicho,
-]
+].map(comZona)
 
 export const GRUPOS_CATALOGO: { id: GrupoCatalogo; titulo: string }[] = [
   { id: 'pecas', titulo: 'Peças' },

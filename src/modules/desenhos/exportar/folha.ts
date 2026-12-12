@@ -16,6 +16,8 @@ export type Prim =
   | { t: 'texto'; p: Ponto; txt: string; h: number; align: 'left' | 'center' | 'right'; angulo?: number; cor: string; negrito?: boolean }
 
 const COR_PECA = '#111111'
+const COR_ZONA = '#2563eb'
+const COR_ZONA_FUNDO = '#cfe0fc'
 const COR_COTA = '#0f766e'
 const COR_LEGENDA = '#111111'
 const COR_ROTULO = '#6b7280'
@@ -41,7 +43,18 @@ function primitivasMundo(entidades: Entidade[], escala: number): Prim[] {
   const lw = 0.35 * escala
   const lwc = 0.15 * escala
   const out: Prim[] = []
-  for (const e of entidades) {
+  // A área molhada vai primeiro, para o contorno da peça ficar por cima do preenchimento
+  const ordenadas = [...entidades.filter((e) => e.zona), ...entidades.filter((e) => !e.zona)]
+  for (const e of ordenadas) {
+    if (e.zona && (e.tipo === 'retangulo' || (e.tipo === 'polilinha' && e.fechada))) {
+      const pts =
+        e.tipo === 'retangulo'
+          ? [e.canto1, { x: e.canto2.x, y: e.canto1.y }, e.canto2, { x: e.canto1.x, y: e.canto2.y }]
+          : e.pontos
+      out.push({ t: 'poli', pts, fechada: true, w: 0, cor: COR_ZONA_FUNDO, preencher: COR_ZONA_FUNDO })
+      out.push({ t: 'poli', pts, fechada: true, w: lwc, cor: COR_ZONA })
+      continue
+    }
     switch (e.tipo) {
       case 'linha':
         out.push({ t: 'linha', a: e.inicio, b: e.fim, w: lw, cor: COR_PECA })
@@ -132,6 +145,23 @@ function legenda(d: Desenho, w: number, h: number, tamanho: TamanhoFolha): Prim[
   linha({ x: x0, y: y0 }, { x: x1, y: y0 }, 0.5)
   const meio = (y0 + y1) / 2
   linha({ x: x0, y: meio }, { x: x1, y: meio })
+
+  // Avisos logo acima da legenda: área molhada e itens a critério do marmorista
+  const temZona = d.entidades.some((e) => e.zona)
+  const criterios = [...new Set(d.entidades.flatMap((e) => e.peca?.criterio ?? []))]
+  const avisos: string[] = []
+  if (temZona) avisos.push('Área molhada em azul; as demais áreas são secas.')
+  if (criterios.length) avisos.push(`A critério do marmorista: ${criterios.join('; ')}.`)
+  avisos.forEach((a, i) =>
+    out.push({
+      t: 'texto',
+      p: { x: x0 + 2, y: y0 - 1.5 - (avisos.length - 1 - i) * 3.6 },
+      txt: caber(a, 2.8, larg - 4),
+      h: 2.8,
+      align: 'left',
+      cor: temZona && i === 0 ? COR_ZONA : COR_LEGENDA,
+    }),
+  )
 
   const lista = listaDePecas(d)
   const hoje = new Date().toLocaleDateString('pt-BR')

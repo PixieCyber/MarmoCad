@@ -11,12 +11,20 @@ export type ItemPeca = {
   /** Área de UMA peça, já sem os recortes (m²) */
   area: number
   recortes: number
+  /** Área molhada de UMA peça (m²); 0 se a peça não tem área molhada marcada */
+  areaMolhada: number
+  /** Área seca de UMA peça (m²): o que sobra da área líquida sem a molhada */
+  areaSeca: number
+  /** Itens deixados "a critério do marmorista" */
+  criterio: string[]
 }
 
 export type ListaPecas = {
   itens: ItemPeca[]
   totalPecas: number
   areaTotal: number
+  areaMolhadaTotal: number
+  areaSecaTotal: number
 }
 
 type Contorno = Retangulo | Polilinha
@@ -30,6 +38,57 @@ function areaMm2(e: Entidade): number {
   if (e.tipo === 'polilinha') return Math.abs(areaComSinal(e.pontos))
   if (e.tipo === 'circulo') return Math.PI * e.raio * e.raio
   return 0
+}
+
+type P = { x: number; y: number }
+
+/** Pontos de um contorno ou círculo (círculo aproximado por 64 lados). */
+function pontosDe(e: Entidade): P[] {
+  if (e.tipo === 'retangulo')
+    return [e.canto1, { x: e.canto2.x, y: e.canto1.y }, e.canto2, { x: e.canto1.x, y: e.canto2.y }]
+  if (e.tipo === 'polilinha') return e.pontos
+  if (e.tipo === 'circulo')
+    return Array.from({ length: 64 }, (_, i) => ({
+      x: e.centro.x + e.raio * Math.cos((i / 64) * 2 * Math.PI),
+      y: e.centro.y + e.raio * Math.sin((i / 64) * 2 * Math.PI),
+    }))
+  return []
+}
+
+/** Recorta o polígono pela caixa (Sutherland–Hodgman) e devolve a área em mm². */
+function areaNaCaixa(poly: P[], b: { minX: number; minY: number; maxX: number; maxY: number }): number {
+  type Lado = { dentro: (p: P) => boolean; cruza: (a: P, c: P) => P }
+  const lados: Lado[] = [
+    { dentro: (p) => p.x >= b.minX, cruza: (a, c) => ({ x: b.minX, y: a.y + ((c.y - a.y) * (b.minX - a.x)) / (c.x - a.x) }) },
+    { dentro: (p) => p.x <= b.maxX, cruza: (a, c) => ({ x: b.maxX, y: a.y + ((c.y - a.y) * (b.maxX - a.x)) / (c.x - a.x) }) },
+    { dentro: (p) => p.y >= b.minY, cruza: (a, c) => ({ y: b.minY, x: a.x + ((c.x - a.x) * (b.minY - a.y)) / (c.y - a.y) }) },
+    { dentro: (p) => p.y <= b.maxY, cruza: (a, c) => ({ y: b.maxY, x: a.x + ((c.x - a.x) * (b.maxY - a.y)) / (c.y - a.y) }) },
+  ]
+  let saida = poly
+  for (const l of lados) {
+    const entrada = saida
+    saida = []
+    entrada.forEach((atual, i) => {
+      const ant = entrada[(i + entrada.length - 1) % entrada.length]
+      if (l.dentro(atual)) {
+        if (!l.dentro(ant)) saida.push(l.cruza(ant, atual))
+        saida.push(atual)
+      } else if (l.dentro(ant)) saida.push(l.cruza(ant, atual))
+    })
+    if (saida.length === 0) return 0
+  }
+  return Math.abs(areaComSinal(saida))
+}
+
+/** Área molhada líquida (mm²): contorno ∩ zonas, menos os recortes ∩ zonas. */
+function molhadaMm2(contorno: Entidade, recortes: Entidade[], zonas: Entidade[]): number {
+  let total = 0
+  for (const z of zonas) {
+    const caixa = limitesDe(z)
+    total += areaNaCaixa(pontosDe(contorno), caixa)
+    for (const r of recortes) total -= areaNaCaixa(pontosDe(r), caixa)
+  }
+  return Math.max(0, total)
 }
 
 const dentro = (e: Entidade, c: Entidade): boolean => {
@@ -47,25 +106,32 @@ const dentro = (e: Entidade, c: Entidade): boolean => {
  * - Peças iguais (mesmo nome e medidas) são agrupadas, somando a quantidade.
  */
 export function listaDePecas(d: Desenho): ListaPecas {
-  const grupos = new Map<string, { nome: string; es: Entidade[] }>()
+  const grupos = new Map<string, { nome: string; criterio: string[]; es: Entidade[] }>()
   const soltas: Entidade[] = []
+  const zonasSoltas: Entidade[] = []
   for (const e of d.entidades) {
     if (e.tipo === 'cota') continue
+    if (e.zona && !e.peca) {
+      zonasSoltas.push(e)
+      continue
+    }
     if (e.peca) {
-      const g = grupos.get(e.peca.id) ?? { nome: e.peca.nome, es: [] }
+      const g = grupos.get(e.peca.id) ?? { nome: e.peca.nome, criterio: e.peca.criterio ?? [], es: [] }
       g.es.push(e)
       grupos.set(e.peca.id, g)
     } else soltas.push(e)
   }
 
-  const brutas: { nome: string; contorno: Entidade; recortes: Entidade[] }[] = []
+  const brutas: { nome: string; contorno: Entidade; recortes: Entidade[]; zonas: Entidade[]; criterio: string[] }[] = []
 
   for (const g of grupos.values()) {
+    const zonas = g.es.filter((e) => e.zona)
+    g.es = g.es.filter((e) => !e.zona) // a área molhada não é contorno nem recorte
     const contornos = g.es.filter(ehContorno)
     if (contornos.length === 0) continue
     const principal = contornos.reduce((a, b) => (areaMm2(b) > areaMm2(a) ? b : a))
     const recortes = g.es.filter((e) => e !== principal && (e.tipo === 'circulo' || ehContorno(e)) && dentro(e, principal))
-    brutas.push({ nome: g.nome, contorno: principal, recortes })
+    brutas.push({ nome: g.nome, contorno: principal, recortes, zonas, criterio: g.criterio })
   }
 
   const fechadasSoltas = soltas.filter((e) => ehContorno(e))
@@ -79,7 +145,13 @@ export function listaDePecas(d: Desenho): ListaPecas {
     const recortes = soltas.filter(
       (o) => o !== c && ehRecorteSolto.has(o) && dentro(o, c) && areaMm2(o) < areaMm2(c),
     )
-    brutas.push({ nome: c.tipo === 'retangulo' ? 'Peça avulsa (retângulo)' : 'Peça avulsa (polígono)', contorno: c, recortes })
+    const zonas = zonasSoltas.filter((z) => {
+      const b = limitesDe(z)
+      const m = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }
+      const cb = limitesDe(c)
+      return m.x >= cb.minX && m.x <= cb.maxX && m.y >= cb.minY && m.y <= cb.maxY
+    })
+    brutas.push({ nome: c.tipo === 'retangulo' ? 'Peça avulsa (retângulo)' : 'Peça avulsa (polígono)', contorno: c, recortes, zonas, criterio: [] })
   }
 
   const mapa = new Map<string, ItemPeca>()
@@ -91,10 +163,13 @@ export function listaDePecas(d: Desenho): ListaPecas {
     const largura = Math.round(Math.min(w, h))
     const mm2 = Math.max(0, areaMm2(b.contorno) - b.recortes.reduce((s, r) => s + areaMm2(r), 0))
     const area = Math.round(mm2) / 1e6
-    const chave = `${b.nome}|${comprimento}|${largura}|${b.recortes.length}|${area.toFixed(4)}`
+    const molhada = Math.min(mm2, molhadaMm2(b.contorno, b.recortes, b.zonas))
+    const areaMolhada = Math.round(molhada) / 1e6
+    const areaSeca = Math.max(0, area - areaMolhada)
+    const chave = `${b.nome}|${comprimento}|${largura}|${b.recortes.length}|${area.toFixed(4)}|${areaMolhada.toFixed(4)}|${b.criterio.join(',')}`
     const ex = mapa.get(chave)
     if (ex) ex.quantidade++
-    else mapa.set(chave, { nome: b.nome, comprimento, largura, quantidade: 1, area, recortes: b.recortes.length })
+    else mapa.set(chave, { nome: b.nome, comprimento, largura, quantidade: 1, area, recortes: b.recortes.length, areaMolhada, areaSeca, criterio: b.criterio })
   }
 
   const itens = [...mapa.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || b.comprimento - a.comprimento)
@@ -102,6 +177,8 @@ export function listaDePecas(d: Desenho): ListaPecas {
     itens,
     totalPecas: itens.reduce((s, i) => s + i.quantidade, 0),
     areaTotal: itens.reduce((s, i) => s + i.area * i.quantidade, 0),
+    areaMolhadaTotal: itens.reduce((s, i) => s + i.areaMolhada * i.quantidade, 0),
+    areaSecaTotal: itens.reduce((s, i) => s + i.areaSeca * i.quantidade, 0),
   }
 }
 
