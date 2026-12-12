@@ -148,7 +148,7 @@ export function ModalExportar() {
           </div>
         )}
         <p className="text-xs text-slate-400">
-          O PDF tem 2 páginas: o desenho com a legenda e a lista de materiais e peças. O PNG sai em 300 dpi, só com o desenho e a legenda.
+          O PDF tem o desenho com a legenda, a vista 3D (quando há peças) e a lista de materiais e peças. O PNG sai em 300 dpi, só com o desenho e a legenda.
         </p>
       </div>
     </Modal>

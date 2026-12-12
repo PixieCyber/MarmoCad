@@ -17,7 +17,7 @@ type DadosProjeto = Pick<Desenho, 'nome' | 'marmoraria' | 'cliente' | 'clienteId
 
 export type EstadoSalvar = 'ok' | 'pendente' | 'salvando' | 'erro'
 
-export type Modal = 'projetos' | 'dados' | 'exportar' | null
+export type Modal = 'projetos' | 'dados' | 'exportar' | 'tridi' | null
 
 type Estado = {
   desenho: Desenho
@@ -400,12 +400,15 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
       if (itens.length === 0) return
       // Um grupo para a peça e um para cada peça separada que ela traz (saia, espelho...)
       const grupos = new Map<string, GrupoPeca>()
+      const metas = new Map<string, NonNullable<GrupoPeca['tridi']>>()
+      for (const i of itens) if (i.meta) metas.set(i.grupo ?? '', i.meta)
       const grupoDe = (sub?: string, nomeSub?: string): GrupoPeca => {
         const chave = sub ?? ''
         let g = grupos.get(chave)
         if (!g) {
           const parte = nomeSub ?? sub
-          g = { id: crypto.randomUUID(), nome: parte ? `${nome} - ${parte}` : nome, ...(criterio.length ? { criterio } : {}) }
+          const meta = metas.get(chave)
+          g = { id: crypto.randomUUID(), nome: parte ? `${nome} - ${parte}` : nome, ...(criterio.length ? { criterio } : {}), ...(meta ? { tridi: meta } : {}) }
           grupos.set(chave, g)
         }
         return g

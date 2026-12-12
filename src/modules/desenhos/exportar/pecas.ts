@@ -29,11 +29,11 @@ export type ListaPecas = {
 
 type Contorno = Retangulo | Polilinha
 
-const ehContorno = (e: Entidade): e is Contorno =>
+export const ehContorno = (e: Entidade): e is Contorno =>
   e.tipo === 'retangulo' || (e.tipo === 'polilinha' && e.fechada && e.pontos.length >= 3)
 
 /** Área de um contorno fechado em mm². */
-function areaMm2(e: Entidade): number {
+export function areaMm2(e: Entidade): number {
   if (e.tipo === 'retangulo') return Math.abs(e.canto2.x - e.canto1.x) * Math.abs(e.canto2.y - e.canto1.y)
   if (e.tipo === 'polilinha') return Math.abs(areaComSinal(e.pontos))
   if (e.tipo === 'circulo') return Math.PI * e.raio * e.raio
@@ -43,7 +43,7 @@ function areaMm2(e: Entidade): number {
 type P = { x: number; y: number }
 
 /** Pontos de um contorno ou círculo (círculo aproximado por 64 lados). */
-function pontosDe(e: Entidade): P[] {
+export function pontosDe(e: Entidade): P[] {
   if (e.tipo === 'retangulo')
     return [e.canto1, { x: e.canto2.x, y: e.canto1.y }, e.canto2, { x: e.canto1.x, y: e.canto2.y }]
   if (e.tipo === 'polilinha') return e.pontos
@@ -55,8 +55,8 @@ function pontosDe(e: Entidade): P[] {
   return []
 }
 
-/** Recorta o polígono pela caixa (Sutherland–Hodgman) e devolve a área em mm². */
-function areaNaCaixa(poly: P[], b: { minX: number; minY: number; maxX: number; maxY: number }): number {
+/** Recorta o polígono pela caixa (Sutherland–Hodgman). */
+export function recortarNaCaixa(poly: P[], b: { minX: number; minY: number; maxX: number; maxY: number }): P[] {
   type Lado = { dentro: (p: P) => boolean; cruza: (a: P, c: P) => P }
   const lados: Lado[] = [
     { dentro: (p) => p.x >= b.minX, cruza: (a, c) => ({ x: b.minX, y: a.y + ((c.y - a.y) * (b.minX - a.x)) / (c.x - a.x) }) },
@@ -75,9 +75,14 @@ function areaNaCaixa(poly: P[], b: { minX: number; minY: number; maxX: number; m
         saida.push(atual)
       } else if (l.dentro(ant)) saida.push(l.cruza(ant, atual))
     })
-    if (saida.length === 0) return 0
+    if (saida.length === 0) return []
   }
-  return Math.abs(areaComSinal(saida))
+  return saida
+}
+
+function areaNaCaixa(poly: P[], b: { minX: number; minY: number; maxX: number; maxY: number }): number {
+  const r = recortarNaCaixa(poly, b)
+  return r.length < 3 ? 0 : Math.abs(areaComSinal(r))
 }
 
 /** Área molhada líquida (mm²): contorno ∩ zonas, menos os recortes ∩ zonas. */
@@ -91,7 +96,7 @@ function molhadaMm2(contorno: Entidade, recortes: Entidade[], zonas: Entidade[])
   return Math.max(0, total)
 }
 
-const dentro = (e: Entidade, c: Entidade): boolean => {
+export const dentro = (e: Entidade, c: Entidade): boolean => {
   const a = limitesDe(e)
   const b = limitesDe(c)
   const t = 0.01
