@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf'
 import type { Desenho } from '../types'
 import { caber, montarFolha, type TamanhoFolha } from './folha'
 import { fmtM2, listaDePecas } from './pecas'
+import { modeloDoDesenho } from '../engine/modelo3d'
 
 const hex = (cor: string): [number, number, number] => {
   const n = parseInt(cor.slice(1), 16)
@@ -42,6 +43,30 @@ export async function gerarPdf(d: Desenho, tam: TamanhoFolha): Promise<Blob> {
         pdf.setFontSize(p.h * PT_POR_MM)
         pdf.text(p.txt, p.p.x, p.p.y, { align: p.align, angle: p.angulo ?? 0 })
         break
+    }
+  }
+
+  // ---- vista 3D (só quando há peças e o navegador tem WebGL) ----
+  const modelo = modeloDoDesenho(d)
+  if (modelo.placas.length > 0) {
+    try {
+      const { imagemDaCena } = await import('../engine/cena3d')
+      const img = await imagemDaCena(modelo, 1600, 1000)
+      if (img) {
+        pdf.addPage(tam.toLowerCase(), 'landscape')
+        pdf.setFont('helvetica', 'bold')
+        pdf.setFontSize(6 * PT_POR_MM)
+        pdf.setTextColor(17, 17, 17)
+        pdf.text('Vista 3D', 15, 19)
+        const largura = f.w - 30
+        const altura = Math.min(largura * 0.625, f.h - 40)
+        pdf.addImage(img, 'PNG', 15, 24, altura / 0.625, altura)
+        pdf.setFont('helvetica', 'normal')
+        pdf.setFontSize(3.2 * PT_POR_MM)
+        pdf.text('Ilustração fora de escala. Em azul, a área molhada.', 15, f.h - 12)
+      }
+    } catch {
+      // sem 3D: o PDF sai só com o desenho e a lista
     }
   }
 
