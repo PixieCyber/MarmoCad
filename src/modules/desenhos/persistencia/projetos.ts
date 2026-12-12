@@ -2,6 +2,8 @@ import { useDesenhoStore } from '../store'
 import { salvarAgora } from './autosave'
 import { excluirProjeto, gravarMeta, gravarProjeto, lerProjeto, listarProjetos, type ProjetoSalvo } from './db'
 import { normalizarDesenho } from './validar'
+import { obterFonte } from '../integracao/fonte'
+import { dadosDoOrcamento } from '../integracao/preencher'
 
 const estado = () => useDesenhoStore.getState()
 
@@ -19,6 +21,33 @@ export async function abrirProjeto(id: string): Promise<void> {
 export async function criarProjeto(): Promise<void> {
   await salvarAgora()
   estado().novoProjeto()
+}
+
+/**
+ * Abre o desenho ligado a um orçamento. Se ainda não existe, cria um novo já preenchido com os dados do orçamento.
+ */
+export async function abrirParaOrcamento(orcamentoId: string): Promise<void> {
+  await salvarAgora()
+  const existente = (await listarProjetos()).find((p) => p.desenho.orcamentoId === orcamentoId)
+  if (existente) return abrirProjeto(existente.id)
+
+  estado().novoProjeto()
+  const fonte = obterFonte()
+  let preencher: Record<string, string> = { orcamentoId }
+  if (fonte) {
+    try {
+      const o = fonte.obterOrcamento
+        ? await fonte.obterOrcamento(orcamentoId)
+        : ((await fonte.listarOrcamentos()).find((x) => x.id === orcamentoId) ?? null)
+      if (o) preencher = { ...dadosDoOrcamento(o), nome: `Orçamento ${o.numero}` }
+      const marmoraria = fonte.marmoraria ? await fonte.marmoraria() : ''
+      if (marmoraria) preencher.marmoraria = marmoraria
+    } catch {
+      /* sem o cadastro, o desenho abre só ligado ao orçamento */
+    }
+  }
+  estado().atualizarDados(preencher)
+  await salvarAgora()
 }
 
 export async function duplicarProjeto(id: string): Promise<void> {

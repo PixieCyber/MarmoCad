@@ -13,7 +13,7 @@ import { FERRAMENTAS, type FerramentaId } from './tools/ferramentas'
 type Caixa = { a: Ponto; b: Ponto; soma: boolean }
 type Arrasto = { base: Ponto; delta: Ponto }
 
-type DadosProjeto = Pick<Desenho, 'nome' | 'marmoraria' | 'cliente' | 'pedido' | 'material' | 'observacoes'>
+type DadosProjeto = Pick<Desenho, 'nome' | 'marmoraria' | 'cliente' | 'clienteId' | 'orcamentoId' | 'pedido' | 'material' | 'observacoes'>
 
 export type EstadoSalvar = 'ok' | 'pendente' | 'salvando' | 'erro'
 
@@ -389,8 +389,10 @@ export const useDesenhoStore = create<Estado>()((set, get) => {
     abrirModal: (modal) => set({ modal }),
 
     /** Insere uma peça do catálogo no centro da área visível e a deixa selecionada. */
-    inserirPeca: (nome, itens, cotar) => {
+    inserirPeca: (nome, todos, cotar) => {
       const s = get()
+      // Sem "inserir com cotas", as cotas que a própria peça traz (corte, por exemplo) também ficam de fora
+      const itens = cotar ? todos : todos.filter((i) => i.e.tipo !== 'cota')
       if (itens.length === 0) return
       const grupo: GrupoPeca = { id: crypto.randomUUID(), nome }
 

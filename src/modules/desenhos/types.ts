@@ -61,9 +61,11 @@ export type Desenho = {
   id: string
   nome: string
   marmoraria: string
-  /** Nome do cliente (digitado). `clienteId` é reservado para a integração com o cadastro de clientes. */
+  /** Nome do cliente (digitado). `clienteId` guarda o cliente do cadastro, quando escolhido de lá. */
   cliente: string
   clienteId: string
+  /** Orçamento do cadastro da marmoraria ao qual o desenho está ligado (vazio se for digitado à mão) */
+  orcamentoId: string
   pedido: string
   material: string
   observacoes: string
@@ -81,6 +83,7 @@ export function novoDesenho(): Desenho {
     marmoraria: '',
     cliente: '',
     clienteId: '',
+    orcamentoId: '',
     pedido: '',
     material: '',
     observacoes: '',

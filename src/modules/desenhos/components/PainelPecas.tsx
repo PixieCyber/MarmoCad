@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useDesenhoStore } from '../store'
-import { CATALOGO, lerValores, type PecaCatalogo } from '../pecas/catalogo'
+import { CATALOGO, GRUPOS_CATALOGO, lerValores, type PecaCatalogo } from '../pecas/catalogo'
 import { limitesDe } from '../engine/selecao'
 import { fmt } from '../engine/geometry'
 import { Forma } from './Entidades'
@@ -76,21 +76,26 @@ export function PainelPecas() {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-1">
-        {CATALOGO.map((p) => (
-          <button
-            key={p.id}
-            onClick={() => setPecaId(p.id)}
-            className={`rounded border px-2 py-1.5 text-left text-xs ${
-              p.id === peca.id
-                ? 'border-blue-600 bg-blue-50 font-semibold text-blue-700'
-                : 'border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            {p.nome}
-          </button>
-        ))}
-      </div>
+      {GRUPOS_CATALOGO.map((g) => (
+        <div key={g.id} className="flex flex-col gap-1">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{g.titulo}</h3>
+          <div className="grid grid-cols-2 gap-1">
+            {CATALOGO.filter((p) => p.grupo === g.id).map((p) => (
+              <button
+                key={p.id}
+                onClick={() => setPecaId(p.id)}
+                className={`rounded border px-2 py-1.5 text-left text-xs ${
+                  p.id === peca.id
+                    ? 'border-blue-600 bg-blue-50 font-semibold text-blue-700'
+                    : 'border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {p.curto ?? p.nome}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
 
       <p className="text-xs text-slate-500">{peca.descricao}</p>
 

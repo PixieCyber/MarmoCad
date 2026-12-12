@@ -81,6 +81,7 @@ export function iniciarAutosave(): () => void {
   window.addEventListener('beforeunload', aoSair)
 
   return () => {
+    void gravar() // ao sair da tela, grava o que estiver pendente
     cancelar()
     clearTimeout(timer)
     document.removeEventListener('visibilitychange', aoEsconder)

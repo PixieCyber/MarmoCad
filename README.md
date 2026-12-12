@@ -40,7 +40,7 @@ O MarmoCAD é um editor de desenhos técnicos 2D feito para quem trabalha com pe
 | :--- | :--- |
 | **Desenho livre**<br>Linha, polilinha, retângulo, círculo e arco, com o mouse e com medidas digitadas (`800`, `2000x600`, `d300`). | **Precisão de CAD**<br>Zoom, pan, grade e réguas em mm, snap (extremo, meio, centro, grade) e modo ortogonal. |
 | **Edição sem medo**<br>Seleção por caixa, mover, copiar, apagar, desfazer e refazer. | **Cotas**<br>Cotas manuais e automáticas, com texto legível em qualquer escala. |
-| **Peças prontas**<br>Bancada, lavatório com cuba, prateleira, soleira, peitoril e bancadas em L e em U, a partir das medidas. | **Escala e folha**<br>Escolha de escala (1:1 até 1:500) e moldura A4 ou A3 para ver o que cabe no papel. |
+| **Peças prontas**<br>Bancada, prateleira, soleira, peitoril, bancadas em L e em U e lavatórios com 6 tipos de cuba (embutir, sobrepor, semi-encaixe, apoio, esculpida e parede) com planta, vista frontal e corte, a partir das medidas. | **Escala e folha**<br>Escolha de escala (1:1 até 1:500) e moldura A4 ou A3 para ver o que cabe no papel. |
 | **Projetos salvos**<br>Salvamento automático, vários projetos e backup para baixar e restaurar. | **Exportação**<br>PDF vetorial, PNG em 300 dpi e lista de peças em CSV para o plano de corte. |
 
 [![](assets/divider.svg)](#atalhos)
@@ -156,7 +156,7 @@ Cada sprint termina com algo funcionando.
 | 02 | Ferramentas básicas | Linha, retângulo e círculo com snap, ORTO e medida digitada | ✅ |
 | 03 | Edição | Seleção, mover, copiar, apagar, desfazer e refazer | ✅ |
 | 04 | Cotas e escala | Cotas, escala, polilinha, arco e folha A4/A3 | ✅ |
-| 05 | Peças prontas | Catálogo: bancada, lavatório, prateleira, soleira, peitoril, L e U | ✅ |
+| 05 | Peças prontas | Catálogo: bancada, lavatórios com 6 tipos de cuba, prateleira, soleira, peitoril, L e U | ✅ |
 | 06 | Projetos salvos | IndexedDB, dados do pedido e backup | ✅ |
 | 07 | Exportação | PDF com legenda, PNG e lista de peças para o plano de corte | ✅ |
 | 08 | Integração | Módulo dentro do sistema da marmoraria: rota `/desenhos`, cliente e orçamento do cadastro, peças enviadas ao plano de corte | ✅ |

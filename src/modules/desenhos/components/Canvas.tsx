@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDesenhoStore } from '../store'
 import { mundoParaTela, telaParaMundo } from '../engine/viewport'
 import { Entidades } from './Entidades'
@@ -12,6 +12,7 @@ export function Canvas() {
   const containerRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const arrastando = useRef<{ x: number; y: number } | null>(null)
+  const [movendoVista, setMovendoVista] = useState(false) // só para o cursor (refs não podem ser lidas ao desenhar)
 
   const viewport = useDesenhoStore((s) => s.viewport)
   const cursor = useDesenhoStore((s) => s.cursor)
@@ -116,6 +117,7 @@ export function Canvas() {
     if (arrastar && (e.button === 0 || e.button === 1)) {
       e.currentTarget.setPointerCapture(e.pointerId)
       arrastando.current = { x: e.clientX, y: e.clientY }
+      setMovendoVista(true)
       return
     }
     if (e.button === 0) {
@@ -139,6 +141,7 @@ export function Canvas() {
 
   function aoSoltar() {
     arrastando.current = null
+    setMovendoVista(false)
     soltarSelecao()
   }
 
@@ -148,7 +151,7 @@ export function Canvas() {
         ref={svgRef}
         width={w}
         height={h}
-        className={`absolute inset-0 touch-none ${arrastando.current ? 'cursor-grabbing' : ferramenta === 'mao'
+        className={`absolute inset-0 touch-none ${movendoVista ? 'cursor-grabbing' : ferramenta === 'mao'
             ? 'cursor-grab'
             : ferramenta === 'selecionar'
               ? hover || arrasto

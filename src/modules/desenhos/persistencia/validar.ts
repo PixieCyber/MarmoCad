@@ -88,6 +88,7 @@ export function normalizarDesenho(x: unknown): Desenho | null {
     marmoraria: txt(o.marmoraria),
     cliente: txt(o.cliente),
     clienteId: txt(o.clienteId, 100),
+    orcamentoId: txt(o.orcamentoId, 100),
     pedido: txt(o.pedido, 100),
     material: txt(o.material),
     observacoes: txt(o.observacoes, 5000),

@@ -4,6 +4,7 @@ import { Modal } from './Modal'
 import { ESCALAS_EXPORTAR, montarFolha, type TamanhoFolha } from '../exportar/folha'
 import { folhaParaSvg } from '../exportar/svg'
 import { listaDePecas, fmtM2 } from '../exportar/pecas'
+import { useHost } from '../integracao/host'
 import { baixarCsv, baixarPdf, baixarPng } from '../exportar/arquivos'
 
 const botao =
@@ -18,6 +19,7 @@ export function ModalExportar() {
   const definirEscala = useDesenhoStore((s) => s.definirEscala)
   const definirFolha = useDesenhoStore((s) => s.definirFolha)
 
+  const host = useHost()
   const tam: TamanhoFolha = d.folha === 'A3' ? 'A3' : 'A4'
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [erro, setErro] = useState('')
@@ -103,7 +105,19 @@ export function ModalExportar() {
           <button className={botao} disabled={lista.itens.length === 0 || !!ocupado} onClick={() => rodar('csv', () => baixarCsv(d))}>
             Baixar lista de peças (CSV)
           </button>
+          {host.aoEnviarPecas && (
+            <button
+              className={botao}
+              disabled={!d.orcamentoId || lista.itens.length === 0 || !!ocupado}
+              onClick={() => rodar('plano', () => host.aoEnviarPecas!(d.orcamentoId, lista.itens))}
+            >
+              {ocupado === 'plano' ? 'Enviando…' : 'Enviar ao plano de corte'}
+            </button>
+          )}
         </div>
+        {host.aoEnviarPecas && !d.orcamentoId && (
+          <p className="text-xs text-slate-500">Para enviar ao plano de corte, ligue o desenho a um orçamento em Dados do projeto.</p>
+        )}
 
         {lista.itens.length > 0 && (
           <div className="max-h-40 overflow-auto rounded border border-slate-200">
