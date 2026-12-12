@@ -16,6 +16,10 @@ export type Placa3D = {
   /** Recortes que são cubas (bacia com profundidade): subconjunto de `furos` */
   cubas: { contorno: P[]; prof: number }[]
   borda: 0 | 1 | 2
+  /** Lados com acabamento (f, t, e, d); com os quatro, vale para todas as bordas do contorno */
+  bordaLados: string
+  /** Bacia desenhada por linhas: de apoio (sobe acima da pedra) ou esculpida (desce na pedra) */
+  bacia?: { tipo: 'apoio' | 'esculpida'; prof: number; boca: P[]; fundo: P[] | null; redonda: boolean }
   espessura: number
   saias: Saia[]
   /** Áreas molhadas já recortadas pelo contorno (com os furos que caem dentro delas) */
@@ -50,6 +54,24 @@ function saiasDe(contorno: P[], lados: string, altura: number, esp: number): Sai
     if (vertical && lados.includes('d') && Math.abs(a.x - maxX) < TOL) out.push({ x0: maxX - esp, x1: maxX, y0, y1, altura })
   })
   return out
+}
+
+/** Caixa das linhas/arcos marcados como boca ou fundo da cuba, como polígono (círculo com 64 lados). */
+function formaDaCuba(es: Entidade[], qual: 'boca' | 'fundo'): { poly: P[]; redonda: boolean } | null {
+  const l = es.filter((e) => e.cuba === qual)
+  if (l.length === 0) return null
+  const b = l.map(limitesDe)
+  const minX = Math.min(...b.map((q) => q.minX))
+  const maxX = Math.max(...b.map((q) => q.maxX))
+  const minY = Math.min(...b.map((q) => q.minY))
+  const maxY = Math.max(...b.map((q) => q.maxY))
+  if (l.some((e) => e.tipo === 'arco')) {
+    const cx = (minX + maxX) / 2
+    const cy = (minY + maxY) / 2
+    const r = (maxX - minX) / 2
+    return { redonda: true, poly: Array.from({ length: 64 }, (_, i) => ({ x: cx + r * Math.cos((i / 64) * 2 * Math.PI), y: cy + r * Math.sin((i / 64) * 2 * Math.PI) })) }
+  }
+  return { redonda: false, poly: [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }] }
 }
 
 function molhadasDe(contorno: P[], furos: P[][], zonas: Entidade[]) {
@@ -102,12 +124,20 @@ export function modeloDoDesenho(d: Desenho): Modelo3D {
           })
           .map((f) => ({ contorno: f, prof: g.tridi.cubaProf! }))
       : []
+    const boca = g.tridi.bacia ? formaDaCuba(resto, 'boca') : null
+    const fundo = g.tridi.bacia ? formaDaCuba(resto, 'fundo') : null
+    const bacia =
+      g.tridi.bacia && boca
+        ? { tipo: g.tridi.bacia.tipo, prof: g.tridi.bacia.prof, boca: boca.poly, fundo: fundo?.poly ?? null, redonda: boca.redonda }
+        : undefined
     placas.push({
       nome: g.nome,
       contorno,
       furos,
       cubas,
       borda: g.tridi.borda ?? 0,
+      bordaLados: g.tridi.bordaLados ?? 'ftde',
+      ...(bacia ? { bacia } : {}),
       espessura: g.tridi.espessura,
       saias: s ? saiasDe(contorno, s.lados, s.altura, s.esp) : [],
       molhadas: molhadasDe(contorno, furos, zonas),
@@ -128,7 +158,7 @@ export function modeloDoDesenho(d: Desenho): Modelo3D {
       return mx >= cb.minX && mx <= cb.maxX && my >= cb.minY && my <= cb.maxY
     })
     const contorno = pontosDe(c)
-    placas.push({ nome: 'Peça avulsa', contorno, furos, cubas: [], borda: 0, espessura: ESPESSURA_PADRAO, saias: [], molhadas: molhadasDe(contorno, furos, zonas) })
+    placas.push({ nome: 'Peça avulsa', contorno, furos, cubas: [], borda: 0, bordaLados: 'ftde', espessura: ESPESSURA_PADRAO, saias: [], molhadas: molhadasDe(contorno, furos, zonas) })
   }
   return { placas, material: d.material ?? '' }
 }

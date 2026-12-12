@@ -83,6 +83,9 @@ const retanguloRef = (x: number, y: number, w: number, h: number): ItemGerado[] 
   linha(x + w, y + h, x, y + h),
   linha(x, y + h, x, y),
 ]
+/** Marca linhas/arcos como boca ou fundo de uma cuba (o 3D monta a bacia com elas). */
+const marca = (itens: ItemGerado[], qual: 'boca' | 'fundo'): ItemGerado[] =>
+  itens.map((i) => (i.e.tipo === 'linha' || i.e.tipo === 'arco' ? { ...i, e: { ...i.e, cuba: qual } } : i))
 /** Tira pontos repetidos em sequência (quando o recorte encosta na borda). */
 const semRepetidos = (pts: Ponto[]): Ponto[] =>
   pts.filter((p, i) => {
@@ -411,7 +414,7 @@ const lavApoio: PecaCatalogo = {
     const c = cubaNaBancada(v)
     const cy = c.recuo + c.cp / 2
     const itens: ItemGerado[] = [retangulo(0, 0, c.L, c.P, true)]
-    itens.push(...(c.redonda ? circuloRef(c.cx, cy, c.cw / 2) : retanguloRef(c.x0, c.recuo, c.cw, c.cp)))
+    itens.push(...marca(c.redonda ? circuloRef(c.cx, cy, c.cw / 2) : retanguloRef(c.x0, c.recuo, c.cw, c.cp), 'boca'))
     if (v.ralo > 0) itens.push(circulo(c.cx, cy, limitar(v.ralo, 1, Math.min(c.cw, c.cp)) / 2))
     itens.push(...furoTorneira(v, c.cx, c.recuo + c.cp, c.P))
     return itens
@@ -425,9 +428,9 @@ function bacia(x: number, y: number, w: number, h: number, folga: number): ItemG
   const fy = y + f
   const fw = w - 2 * f
   const fh = h - 2 * f
-  const itens = [...retanguloRef(x, y, w, h)]
+  const itens = [...marca(retanguloRef(x, y, w, h), 'boca')]
   if (f > 0) {
-    itens.push(...retanguloRef(fx, fy, fw, fh))
+    itens.push(...marca(retanguloRef(fx, fy, fw, fh), 'fundo'))
     itens.push(linha(x, y, fx, fy), linha(x + w, y, fx + fw, fy), linha(x + w, y + h, fx + fw, fy + fh), linha(x, y + h, fx, fy + fh))
   }
   return itens
@@ -1045,6 +1048,9 @@ const SEM_SAIA = new Set(['lav-chanfrado', 'nicho'])
 const SEM_3D = new Set(['nicho'])
 /** Peças com cuba recortada: o 3D mostra a bacia com a profundidade escolhida */
 const COM_BACIA = new Set(['lavatorio', 'lav-embutir', 'lav-sobrepor', 'lav-semi-encaixe'])
+/** Bacia desenhada só com linhas: o 3D monta a cuba por elas */
+const BACIA_POR_LINHAS: Record<string, 'apoio' | 'esculpida'> = { 'lav-apoio': 'apoio', 'lav-esculpida': 'esculpida', 'lav-parede': 'esculpida' }
+const ONDE_BORDA = ['ftde', 'f', 'fed', 'ft']
 
 const LADOS_SAIA: { id: string; letra: string; rotulo: string }[] = [
   { id: 'saiaFrente', letra: 'f', rotulo: 'Saia na frente' },
@@ -1079,6 +1085,17 @@ function comSaia(base: PecaCatalogo): PecaCatalogo {
           { valor: 2, rotulo: 'Chanfro 45°' },
         ],
       }),
+      campo('bordaOnde', 'Acabamento: onde', 0, {
+        min: 0,
+        dica: 'Só o contorno da peça recebe acabamento; a borda do furo da cuba fica reta',
+        visivel: (v) => (v.borda ?? 0) > 0,
+        opcoes: [
+          { valor: 0, rotulo: 'Todas as bordas' },
+          { valor: 1, rotulo: 'Só a frente' },
+          { valor: 2, rotulo: 'Frente e laterais' },
+          { valor: 3, rotulo: 'Frente e fundo' },
+        ],
+      }),
       ...(comSaiaMenu
         ? [
             campo('saiaAltura', 'Saia: altura', 0, { min: 0, dica: 'Tira de pedra sob a borda. 0 = sem saia' }),
@@ -1100,7 +1117,8 @@ function comSaia(base: PecaCatalogo): PecaCatalogo {
       const meta: NonNullable<GrupoPeca['tridi']> = {
         espessura: espDe(v),
         ...(COM_BACIA.has(base.id) && profCuba > 0 ? { cubaProf: profCuba } : {}),
-        ...(v.borda === 1 || v.borda === 2 ? { borda: v.borda as 1 | 2 } : {}),
+        ...(v.borda === 1 || v.borda === 2 ? { borda: v.borda as 1 | 2, bordaLados: ONDE_BORDA[v.bordaOnde ?? 0] ?? 'ftde' } : {}),
+        ...(BACIA_POR_LINHAS[base.id] && v.alturaCuba > 0 ? { bacia: { tipo: BACIA_POR_LINHAS[base.id], prof: v.alturaCuba } } : {}),
         ...(lados && altura > 0 ? { saia: { altura, esp, lados } } : {}),
       }
       const saida = itens.map((it, i) => (i === c.i ? { ...it, meta } : it))

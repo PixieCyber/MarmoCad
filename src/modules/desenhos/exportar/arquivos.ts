@@ -63,7 +63,7 @@ export function csvDePecas(d: Desenho): string {
     return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
   }
   const linhas = [
-    ['Pedido', 'Cliente', 'Marmoraria', 'Material', 'Peça', 'Comprimento (mm)', 'Largura (mm)', 'Quantidade', 'Recortes', 'Área unitária (m²)', 'Área total (m²)', 'Área molhada (m²)', 'Área seca (m²)', 'A critério do marmorista'],
+    ['Pedido', 'Cliente', 'Marmoraria', 'Material', 'Peça', 'Comprimento (mm)', 'Largura (mm)', 'Quantidade', 'Recortes', 'Área unitária (m²)', 'Área total (m²)', 'Área molhada (m²)', 'Área seca (m²)', 'Acabamento da borda', 'A critério do marmorista'],
     ...l.itens.map((i) => [
       d.pedido,
       d.cliente,
@@ -78,6 +78,7 @@ export function csvDePecas(d: Desenho): string {
       fmtM2(i.area * i.quantidade),
       fmtM2(i.areaMolhada * i.quantidade),
       fmtM2(i.areaSeca * i.quantidade),
+      i.acabamento,
       i.criterio.join('; '),
     ]),
   ]

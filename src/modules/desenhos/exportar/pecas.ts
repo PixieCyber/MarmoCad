@@ -17,6 +17,15 @@ export type ItemPeca = {
   areaSeca: number
   /** Itens deixados "a critério do marmorista" */
   criterio: string[]
+  /** Acabamento da borda (ex.: "Boleado: só a frente"); vazio se for reto */
+  acabamento: string
+}
+
+/** Texto do acabamento da borda para a lista, o CSV e o PDF. */
+export function textoAcabamento(borda?: number, lados?: string): string {
+  if (borda !== 1 && borda !== 2) return ''
+  const onde: Record<string, string> = { ftde: 'todas as bordas', f: 'só a frente', fed: 'frente e laterais', ft: 'frente e fundo' }
+  return `${borda === 1 ? 'Boleado' : 'Chanfro 45°'}: ${onde[lados ?? 'ftde'] ?? 'todas as bordas'}`
 }
 
 export type ListaPecas = {
@@ -111,7 +120,7 @@ export const dentro = (e: Entidade, c: Entidade): boolean => {
  * - Peças iguais (mesmo nome e medidas) são agrupadas, somando a quantidade.
  */
 export function listaDePecas(d: Desenho): ListaPecas {
-  const grupos = new Map<string, { nome: string; criterio: string[]; es: Entidade[] }>()
+  const grupos = new Map<string, { nome: string; criterio: string[]; acabamento: string; es: Entidade[] }>()
   const soltas: Entidade[] = []
   const zonasSoltas: Entidade[] = []
   for (const e of d.entidades) {
@@ -121,13 +130,13 @@ export function listaDePecas(d: Desenho): ListaPecas {
       continue
     }
     if (e.peca) {
-      const g = grupos.get(e.peca.id) ?? { nome: e.peca.nome, criterio: e.peca.criterio ?? [], es: [] }
+      const g = grupos.get(e.peca.id) ?? { nome: e.peca.nome, criterio: e.peca.criterio ?? [], acabamento: textoAcabamento(e.peca.tridi?.borda, e.peca.tridi?.bordaLados), es: [] }
       g.es.push(e)
       grupos.set(e.peca.id, g)
     } else soltas.push(e)
   }
 
-  const brutas: { nome: string; contorno: Entidade; recortes: Entidade[]; zonas: Entidade[]; criterio: string[] }[] = []
+  const brutas: { nome: string; contorno: Entidade; recortes: Entidade[]; zonas: Entidade[]; criterio: string[]; acabamento: string }[] = []
 
   for (const g of grupos.values()) {
     const zonas = g.es.filter((e) => e.zona)
@@ -136,7 +145,7 @@ export function listaDePecas(d: Desenho): ListaPecas {
     if (contornos.length === 0) continue
     const principal = contornos.reduce((a, b) => (areaMm2(b) > areaMm2(a) ? b : a))
     const recortes = g.es.filter((e) => e !== principal && (e.tipo === 'circulo' || ehContorno(e)) && dentro(e, principal))
-    brutas.push({ nome: g.nome, contorno: principal, recortes, zonas, criterio: g.criterio })
+    brutas.push({ nome: g.nome, contorno: principal, recortes, zonas, criterio: g.criterio, acabamento: g.acabamento })
   }
 
   const fechadasSoltas = soltas.filter((e) => ehContorno(e))
@@ -156,7 +165,7 @@ export function listaDePecas(d: Desenho): ListaPecas {
       const cb = limitesDe(c)
       return m.x >= cb.minX && m.x <= cb.maxX && m.y >= cb.minY && m.y <= cb.maxY
     })
-    brutas.push({ nome: c.tipo === 'retangulo' ? 'Peça avulsa (retângulo)' : 'Peça avulsa (polígono)', contorno: c, recortes, zonas, criterio: [] })
+    brutas.push({ nome: c.tipo === 'retangulo' ? 'Peça avulsa (retângulo)' : 'Peça avulsa (polígono)', contorno: c, recortes, zonas, criterio: [], acabamento: '' })
   }
 
   const mapa = new Map<string, ItemPeca>()
@@ -171,10 +180,10 @@ export function listaDePecas(d: Desenho): ListaPecas {
     const molhada = Math.min(mm2, molhadaMm2(b.contorno, b.recortes, b.zonas))
     const areaMolhada = Math.round(molhada) / 1e6
     const areaSeca = Math.max(0, area - areaMolhada)
-    const chave = `${b.nome}|${comprimento}|${largura}|${b.recortes.length}|${area.toFixed(4)}|${areaMolhada.toFixed(4)}|${b.criterio.join(',')}`
+    const chave = `${b.nome}|${comprimento}|${largura}|${b.recortes.length}|${area.toFixed(4)}|${areaMolhada.toFixed(4)}|${b.criterio.join(',')}|${b.acabamento}`
     const ex = mapa.get(chave)
     if (ex) ex.quantidade++
-    else mapa.set(chave, { nome: b.nome, comprimento, largura, quantidade: 1, area, recortes: b.recortes.length, areaMolhada, areaSeca, criterio: b.criterio })
+    else mapa.set(chave, { nome: b.nome, comprimento, largura, quantidade: 1, area, recortes: b.recortes.length, areaMolhada, areaSeca, criterio: b.criterio, acabamento: b.acabamento })
   }
 
   const itens = [...mapa.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || b.comprimento - a.comprimento)

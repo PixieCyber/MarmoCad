@@ -150,7 +150,7 @@ export async function gerarPdf(d: Desenho, tam: TamanhoFolha): Promise<Blob> {
     y += 6
   }
   lista.itens.forEach((it, i) => {
-    if (y > H - M - (it.criterio.length ? 20 : 14)) {
+    if (y > H - M - (it.criterio.length || it.acabamento ? 24 : 14)) {
       pdf.addPage(tam.toLowerCase(), 'landscape')
       y = M + 6
       cabecalho()
@@ -167,6 +167,10 @@ export async function gerarPdf(d: Desenho, tam: TamanhoFolha): Promise<Blob> {
     ]
     cols.forEach((c, j) => txt(v[j], c.x, 3.8, false, c.a))
     y += 5.8
+    if (it.acabamento) {
+      txt(caber(`Borda: ${it.acabamento}`, 3.2, W - 2 * M - 14), M + 12, 3.2)
+      y += 5
+    }
     if (it.criterio.length) {
       txt(caber(`A critério do marmorista: ${it.criterio.join('; ')}`, 3.2, W - 2 * M - 14), M + 12, 3.2)
       y += 5

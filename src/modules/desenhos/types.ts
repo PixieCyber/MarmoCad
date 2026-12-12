@@ -18,11 +18,21 @@ export type GrupoPeca = {
     cubaProf?: number
     /** Acabamento da borda: 0 reto, 1 boleado, 2 chanfro */
     borda?: 0 | 1 | 2
+    /** Em quais lados da peça: letras f (frente), t (fundo), e (esquerda), d (direita) */
+    bordaLados?: string
+    /** Bacia desenhada por linhas: de apoio (sobe acima da pedra) ou esculpida na pedra */
+    bacia?: { tipo: 'apoio' | 'esculpida'; prof: number }
   }
 }
 
 /** `zona`: o objeto marca a ÁREA MOLHADA da peça (retângulo ou polígono). O resto da peça é área seca. */
-type Base = { id: string; peca?: GrupoPeca; zona?: 'molhada' }
+type Base = {
+  id: string
+  peca?: GrupoPeca
+  zona?: 'molhada'
+  /** Linha ou arco que desenha a boca (ou o fundo) de uma cuba, para o 3D montar a bacia */
+  cuba?: 'boca' | 'fundo'
+}
 
 export type Linha = Base & {
   tipo: 'linha'
